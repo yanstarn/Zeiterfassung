@@ -1,0 +1,9 @@
+{
+  "name": "zeiterfassung-server",
+  "private": true,
+  "description": "Rechenkern und Tests der Zeiterfassung (PocketBase-Hooks). Keine Abhängigkeiten.",
+  "scripts": {
+    "test": "node --test tests/zeit.test.js",
+    "test:api": "node tests/api.integration.mjs"
+  }
+}

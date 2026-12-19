@@ -1,0 +1,76 @@
+# Rechenregeln und Standardwerte
+
+Solange noch nicht alles geklärt ist, arbeitet die App mit diesen Standardwerten. Alles Markierte lässt sich in der Admin-Oberfläche ändern.
+
+## Stundenkonto
+
+- Jeden Tag gilt: **Saldo = Ist + Gutschrift für Abwesenheit − Soll**. Die Tagessalden werden zum Stundenkonto aufsummiert.
+- **Soll** kommt aus dem Arbeitszeitmodell des Mitarbeiters (Stunden je Wochentag, mit „gültig ab“). *Änderbar: Mitarbeiter → Arbeitszeitmodelle.*
+- Gesetzliche Feiertage NRW: Soll = 0. Sie werden jedes Jahr automatisch aus dem Osterdatum berechnet.
+- Zusätzliche freie Tage der Praxis: **Heiligabend und Silvester ganz frei**. *Änderbar: Einstellungen → Freie Tage (auch halbe Tage oder einmalige Brückentage).*
+- Tage in der Zukunft zählen noch nicht, damit der laufende Monat nicht vorab im Minus steht.
+- Das Stundenkonto beginnt am **Stichtag** (Standard 01.01.2027). Ältere Überstunden kommen als **Startsaldo** dazu. *Änderbar: Einstellungen und Zeiten → Stunden gutschreiben.*
+- **Keine Rundung**: Es wird minutengenau gerechnet.
+
+## Pausen (Arbeitszeitgesetz § 4)
+
+- Mehr als 6 Stunden Arbeit: mindestens 30 Minuten Pause, mehr als 9 Stunden: mindestens 45 Minuten.
+- Als Pause zählen gestempelte Pausen und Lücken zwischen Gehen und erneutem Kommen.
+- Fehlt Pause, wird sie **automatisch abgezogen** und der Tag markiert. Der Abzug drückt die Zeit nie unter die Schwelle (6:10 h ohne Pause werden 6:00 h). *Abschaltbar: Einstellungen.*
+- Hinweise in der Übersicht: mehr als 10 Stunden am Tag, weniger als 11 Stunden Ruhezeit, Ausstempeln vergessen, Arbeit an einem freien Tag.
+
+## Stempeln
+
+- Die Uhrzeit kommt immer vom Server, nicht vom Handy.
+- Am NFC-Tag erkennt die App selbst, ob Kommen oder Gehen. Ein zweites Antippen innerhalb einer Minute wird ignoriert.
+- Ohne Tag (Knopf in der App) außerhalb des Praxis-WLANs nur mit Kommentar; der Admin sieht diese Buchungen markiert. *Abschaltbar: Einstellungen.*
+- Ein Handy pro Mitarbeiter: das erste Handy wird gebunden.
+- Buchungen werden nie gelöscht. Eine Korrektur durch den Admin ist eine neue Buchung mit Pflicht-Grund, die alte bleibt durchgestrichen sichtbar. Jede Änderung steht im Protokoll.
+- Vergessen zu stempeln: Mitarbeiter stellt in der App einen Korrekturantrag, der Admin übernimmt ihn mit einem Klick.
+
+## Abwesenheiten
+
+| Art | Wirkung auf das Stundenkonto | Wer trägt ein |
+|---|---|---|
+| Urlaub | zählt wie Soll gearbeitet | Mitarbeiter beantragt, Admin genehmigt |
+| Krank | zählt wie Soll gearbeitet (Entgeltfortzahlung) | Mitarbeiter meldet, gilt sofort |
+| Kind krank | wie Krank (kein Minus im Konto) | Mitarbeiter meldet, gilt sofort |
+| Freizeitausgleich | Soll wird vom Konto abgezogen (Überstundenabbau) | Mitarbeiter beantragt |
+| Sonstiges (bezahlt) | zählt wie Soll gearbeitet | nur Admin |
+| Unbezahlt | Soll entfällt, Konto unverändert | nur Admin |
+
+- Halbe Tage sind möglich (nur für einzelne Tage).
+- Nach 6 Wochen Krankheit am Stück erscheint ein Hinweis (Ende der Entgeltfortzahlung).
+- Wird jemand im Urlaub krank (mit AU): Admin kürzt den Urlaub und trägt Krankheit ein.
+- Betriebsferien: Admin → Abwesenheiten → „Alle“ als Mitarbeiter wählen.
+
+## Urlaub
+
+- Anspruch pro Jahr laut Arbeitszeitmodell (vertragliche Tage). Gesetzliches Minimum: 20 Tage bei 5 Arbeitstagen pro Woche, bei weniger Tagen anteilig.
+- Eintritt oder Austritt im Jahr: **1/12 pro vollem Monat**, ab einem halben Tag wird aufgerundet (§ 5 BUrlG).
+- Urlaubstage zählen nur an Tagen mit Soll > 0, also ohne Wochenende, Feiertage und freie Tage laut Modell.
+- Resturlaub wird ins nächste Jahr übertragen und mit dem Hinweis „bitte bis 31.03. nehmen“ angezeigt. Er verfällt **nicht automatisch**, weil der Verfall nur gilt, wenn der Arbeitgeber rechtzeitig schriftlich darauf hingewiesen hat. Verfall oder Übernahme bucht der Admin als Urlaubskorrektur.
+
+## Überstunden
+
+- Werden fortlaufend gesammelt, ohne Obergrenze.
+- Warnung in der Übersicht ab **40 Stunden**. *Änderbar: Einstellungen.*
+- Abbau durch Freizeitausgleich (Abwesenheit) oder Auszahlung (Admin → Zeiten → Stunden gutschreiben/auszahlen).
+
+## Monatsabschluss und Lohnbüro
+
+- Admin → Berichte: Monatsübersicht aller Mitarbeiter (Soll, Ist, Saldo, Konto gesamt, Urlaubs- und Krankheitstage).
+- **CSV fürs Lohnbüro**: eine Zeile pro Mitarbeiter, Dezimalstunden mit Komma, Semikolon getrennt, öffnet direkt in Excel.
+- **CSV Tagesliste**: alle Tage aller Mitarbeiter.
+- **Stundenzettel zum Unterschreiben**: Admin → Zeiten → „Stundenzettel drucken“ (im Druckdialog „Als PDF sichern“ wählen).
+- **Monat abschließen** friert die Werte ein und sperrt Änderungen in diesem Monat. Entsperren ist möglich und wird protokolliert.
+
+## Offene Fragen an die Praxis
+
+Diese Punkte bestimmen, ob die Standardwerte passen:
+
+1. Arbeitszeitmodelle und Urlaubstage aller Mitarbeiter.
+2. Überstunden: Obergrenze, Auszahlung oder nur Freizeitausgleich?
+3. Welches Format braucht das Lohnbüro (reicht die CSV, oder DATEV-Format)?
+4. Haben alle ein Smartphone und wollen es nutzen? Sonst Praxis-Tablet am Empfang.
+5. Sind Heiligabend und Silvester ganz, halb oder gar nicht frei?

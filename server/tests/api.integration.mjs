@@ -1,0 +1,236 @@
+// Integrationstest gegen einen laufenden, LEEREN PocketBase-Server.
+// Aufruf: PB_URL=http://127.0.0.1:8090 PB_SU_EMAIL=... PB_SU_PASS=... node server/tests/api.integration.mjs
+import assert from "node:assert/strict";
+
+const URL_ = process.env.PB_URL || "http://127.0.0.1:8090";
+const SU = { identity: process.env.PB_SU_EMAIL || "root@example.com", password: process.env.PB_SU_PASS || "Geheim12345" };
+
+async function api(method, path, token, body) {
+  const res = await fetch(URL_ + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = text;
+  }
+  return { status: res.status, data };
+}
+
+function ok(r, msg) {
+  if (r.status >= 300) {
+    console.error(msg, r.status, JSON.stringify(r.data));
+    process.exit(1);
+  }
+  return r.data;
+}
+
+// Datumsangaben relativ zu heute, damit der Test jederzeit läuft
+const pad = (n) => String(n).padStart(2, "0");
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const heute = new Date();
+const M = iso(heute).substring(0, 7); // laufender Monat
+const vorMonat = (m, n = 1) => {
+  const [y, mm] = m.split("-").map(Number);
+  return iso(new Date(y, mm - 1 - n, 1)).substring(0, 7);
+};
+const V = vorMonat(M); // Vormonat
+const VV = vorMonat(M, 2);
+// erster Montag mindestens 30 Tage in der Zukunft (für einen Urlaub Mo-Fr)
+const urlaubStart = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + 30);
+while (urlaubStart.getDay() !== 1) urlaubStart.setDate(urlaubStart.getDate() + 1);
+const urlaubEnde = new Date(urlaubStart.getFullYear(), urlaubStart.getMonth(), urlaubStart.getDate() + 4);
+const UV = iso(urlaubStart);
+const UB = iso(urlaubEnde);
+// ein Werktag (Mo-Do) im Vormonat für Korrekturen und Krankheit
+const werktagImVormonat = (() => {
+  const [y, mm] = V.split("-").map(Number);
+  const d = new Date(y, mm - 1, 8);
+  while (d.getDay() < 1 || d.getDay() > 3) d.setDate(d.getDate() + 1);
+  return d;
+})();
+const KT = iso(werktagImVormonat);
+const KT2 = iso(new Date(werktagImVormonat.getFullYear(), werktagImVormonat.getMonth(), werktagImVormonat.getDate() + 1));
+
+let schritt = 0;
+function log(t) {
+  console.log(`✓ ${++schritt}. ${t}`);
+}
+
+const su = ok(await api("POST", "/api/collections/_superusers/auth-with-password", null, SU), "superuser").token;
+
+// Admin anlegen
+const adminUser = ok(
+  await api("POST", "/api/collections/users/records", su, {
+    email: "chef@praxis.test",
+    password: "Chef12345!",
+    passwordConfirm: "Chef12345!",
+    name: "Dr. Chef",
+    rolle: "admin",
+    aktiv: true,
+  }),
+  "admin anlegen"
+);
+const admin = ok(await api("POST", "/api/collections/users/auth-with-password", null, { identity: "chef@praxis.test", password: "Chef12345!" }), "admin login").token;
+log("Admin angelegt und angemeldet");
+
+// Mitarbeiterin anlegen
+const ma = ok(
+  await api("POST", "/api/collections/users/records", admin, {
+    email: "anna@praxis.test",
+    password: "Anna12345!",
+    passwordConfirm: "Anna12345!",
+    name: "Anna Muster",
+    personalnummer: "1001",
+    eintritt: "2025-01-01",
+  }),
+  "ma anlegen"
+);
+assert.equal(ma.rolle, "mitarbeiter");
+assert.equal(ma.aktiv, true);
+ok(
+  await api("POST", "/api/collections/arbeitszeitmodelle/records", admin, {
+    mitarbeiter: ma.id,
+    gueltig_ab: "2026-01-01",
+    soll_mo: 480,
+    soll_di: 480,
+    soll_mi: 480,
+    soll_do: 480,
+    soll_fr: 480,
+    urlaubstage_jahr: 30,
+  }),
+  "modell"
+);
+ok(await api("POST", "/api/collections/nfc_tags/records", admin, { tag_uid: "eingang-test1", bezeichnung: "Eingang", aktiv: true }), "tag");
+const einst = ok(await api("GET", "/api/collections/einstellungen/records", admin), "einst").items[0];
+ok(await api("PATCH", `/api/collections/einstellungen/records/${einst.id}`, admin, { praxisname: "Testpraxis", startdatum: `${VV}-01` }), "einst patch");
+ok(await api("POST", "/api/collections/saldobuchungen/records", admin, { mitarbeiter: ma.id, datum: "2025-12-31", minuten: 120, art: "startsaldo", grund: "Übernahme" }), "startsaldo");
+log("Mitarbeiterin, Modell, NFC-Tag, Einstellungen, Startsaldo");
+
+const anna = ok(await api("POST", "/api/collections/users/auth-with-password", null, { identity: "anna@praxis.test", password: "Anna12345!" }), "anna login").token;
+
+// Rechte
+let r = await api("POST", "/api/collections/buchungen/records", anna, { mitarbeiter: ma.id, zeitpunkt: "2026-12-01 08:00:00Z", typ: "kommen", grund: "x" });
+assert.ok(r.status >= 400, "Mitarbeiter darf keine Buchung direkt anlegen");
+r = await api("PATCH", `/api/collections/users/records/${ma.id}`, anna, { rolle: "admin" });
+assert.ok(r.status >= 400, "Mitarbeiter darf sich nicht zum Admin machen");
+r = await api("PATCH", `/api/collections/users/records/${ma.id}`, anna, { name: "Anna M." });
+assert.equal(r.status, 200, "eigenen Namen ändern geht");
+r = await api("GET", "/api/collections/nfc_tags/records", anna);
+assert.equal(r.data.items.length, 0, "Tags nicht sichtbar");
+r = await api("GET", `/api/zeit/konto?mitarbeiter=${adminUser.id}&monat=2026-12`, anna);
+assert.equal(r.status, 403, "fremdes Konto verboten");
+r = await api("GET", "/api/zeit/uebersicht", anna);
+assert.equal(r.status, 403);
+log("Rechte: Mitarbeiterin kann nichts Fremdes sehen oder ändern");
+
+// Stempeln
+r = await api("POST", "/api/zeit/stempeln", anna, { tag: "falsch", geraet_id: "handy-1" });
+assert.equal(r.status, 400);
+r = ok(await api("POST", "/api/zeit/stempeln", anna, { tag: "eingang-test1", geraet_id: "handy-1" }), "kommen");
+assert.equal(r.typ, "kommen");
+assert.equal(r.quelle, "nfc");
+r = await api("POST", "/api/zeit/stempeln", anna, { tag: "eingang-test1", geraet_id: "handy-1" });
+assert.equal(r.status, 409, "Doppel-Tap wird abgefangen");
+r = await api("POST", "/api/zeit/stempeln", anna, { aktion: "pause_start", geraet_id: "handy-2" });
+assert.equal(r.status, 403, "fremdes Handy gesperrt");
+r = ok(await api("POST", "/api/zeit/stempeln", anna, { aktion: "pause_start", geraet_id: "handy-1" }), "pause");
+assert.equal(r.typ, "pause_start");
+r = await api("POST", "/api/zeit/stempeln", anna, { aktion: "kommen", geraet_id: "handy-1" });
+assert.equal(r.status, 400, "Kommen während Pause nicht möglich");
+r = ok(await api("POST", "/api/zeit/stempeln", anna, { aktion: "pause_ende", geraet_id: "handy-1" }), "pause ende");
+log("Stempeln per NFC, Pause, Gerätebindung, Doppel-Tap-Schutz");
+
+const status = ok(await api("GET", "/api/zeit/status", anna), "status");
+assert.equal(status.heute.status, "da");
+assert.equal(status.praxisname, "Testpraxis");
+assert.equal(typeof status.saldoGesamt, "number");
+log(`Status: ${status.heute.status}, Saldo gesamt ${status.saldoGesamt} min, Resturlaub ${status.urlaub.rest}`);
+
+// Abwesenheiten
+const urlaub = ok(
+  await api("POST", "/api/collections/abwesenheiten/records", anna, { art: "urlaub", von: UV, bis: UB, status: "genehmigt", mitarbeiter: adminUser.id }),
+  "urlaub"
+);
+assert.equal(urlaub.status, "beantragt", "Status wird erzwungen");
+assert.equal(urlaub.mitarbeiter, ma.id, "Mitarbeiter wird erzwungen");
+const krank = ok(await api("POST", "/api/collections/abwesenheiten/records", anna, { art: "krank", von: KT2, bis: KT2 }), "krank");
+assert.equal(krank.status, "genehmigt");
+r = await api("PATCH", `/api/collections/abwesenheiten/records/${urlaub.id}`, anna, { status: "genehmigt" });
+assert.ok(r.status >= 400, "Mitarbeiter kann nicht selbst genehmigen");
+const tage = ok(await api("GET", `/api/zeit/arbeitstage?von=${UV}&bis=${UB}`, anna), "arbeitstage");
+assert.equal(tage.tage, 5);
+log("Urlaubsantrag (beantragt), Krankmeldung (sofort gültig)");
+
+const ueb = ok(await api("GET", "/api/zeit/uebersicht", admin), "uebersicht");
+assert.equal(ueb.antraege.length, 1);
+assert.equal(ueb.antraege[0].arbeitstage, 5);
+const annaZeile = ueb.personen.find((p) => p.id === ma.id);
+assert.equal(annaZeile.status, "da");
+ok(await api("PATCH", `/api/collections/abwesenheiten/records/${urlaub.id}`, admin, { status: "genehmigt" }), "genehmigen");
+const u = ok(await api("GET", `/api/zeit/urlaub?mitarbeiter=${ma.id}&jahr=${urlaubStart.getFullYear()}`, admin), "urlaub konto");
+assert.equal(u.genommen, 5);
+log(`Admin-Übersicht und Genehmigung, Urlaub ${urlaubStart.getFullYear()}: Anspruch ${u.anspruch}, Übertrag ${u.uebertrag}, Rest ${u.rest}`);
+
+// Korrekturantrag
+const ka = ok(await api("POST", "/api/collections/korrekturantraege/records", anna, { datum: KT, uhrzeit: "08:00", typ: "kommen", grund: "Handy vergessen" }), "korrekturantrag");
+ok(await api("POST", "/api/collections/korrekturantraege/records", anna, { datum: KT, uhrzeit: "16:30", typ: "gehen", grund: "Handy vergessen" }), "korrekturantrag2");
+const ka2 = ok(await api("PATCH", `/api/collections/korrekturantraege/records/${ka.id}`, admin, { status: "genehmigt" }), "korrektur genehmigen");
+assert.ok(ka2.buchung, "Buchung wurde erzeugt");
+const offen = ok(await api("GET", "/api/collections/korrekturantraege/records?filter=" + encodeURIComponent("status='beantragt'"), admin), "offen");
+ok(await api("PATCH", `/api/collections/korrekturantraege/records/${offen.items[0].id}`, admin, { status: "genehmigt" }), "korrektur 2");
+const konto = ok(await api("GET", `/api/zeit/konto?monat=${V}`, anna), "konto");
+const tag10 = konto.tage.find((t) => t.datum === KT);
+assert.equal(tag10.ist, 480, "8:00-16:30 minus 30 min Pause");
+assert.equal(konto.tage.find((t) => t.datum === KT2).gutschrift, 480);
+const dez = ok(await api("GET", "/api/zeit/konto?monat=2026-12", anna), "konto dez");
+assert.equal(dez.tage.find((t) => t.datum === "2026-12-24").soll, 0, "Heiligabend frei");
+assert.equal(dez.tage.find((t) => t.datum === "2026-12-25").feiertag, "1. Weihnachtstag");
+log("Korrekturantrag genehmigt -> Buchung, Konto rechnet Pause, Krankheit, Feiertage");
+
+// Admin-Korrektur einer Buchung: 15 Minuten früher als beantragt
+const alteBuchung = ok(await api("GET", `/api/collections/buchungen/records/${ka2.buchung}`, admin), "alte buchung");
+r = await api("POST", "/api/collections/buchungen/records", admin, { mitarbeiter: ma.id, zeitpunkt: `${KT}T07:45:00Z`, typ: "kommen" });
+assert.equal(r.status, 400, "Grund ist Pflicht");
+ok(await api("POST", "/api/collections/buchungen/records", admin, { mitarbeiter: ma.id, zeitpunkt: new Date(Date.parse(alteBuchung.zeitpunkt.replace(" ", "T")) - 15 * 60000).toISOString(), typ: "kommen", ersetzt: ka2.buchung, grund: "Laut Dienstplan" }), "korrektur admin");
+const konto2 = ok(await api("GET", `/api/zeit/konto?monat=${V}`, anna), "konto2");
+assert.equal(konto2.tage.find((t) => t.datum === KT).ist, 495);
+log("Admin korrigiert Buchung mit Grund (alte bleibt erhalten)");
+
+// Export und Abschluss
+const monat = ok(await api("GET", `/api/zeit/monat?monat=${V}`, admin), "monat");
+assert.ok(monat.zeilen.length >= 1);
+const csvRes = await fetch(URL_ + `/api/zeit/export?monat=${V}&art=tage`, { headers: { Authorization: admin } });
+const csv = await csvRes.text();
+assert.equal(csvRes.status, 200);
+assert.ok(csv.includes("Anna M.") && csv.includes("Personalnr"));
+ok(await api("POST", "/api/zeit/abschluss", admin, { monat: V }), "abschluss");
+r = await api("POST", "/api/zeit/abschluss", admin, { monat: V });
+assert.equal(r.status, 400);
+r = await api("POST", "/api/collections/buchungen/records", admin, { mitarbeiter: ma.id, zeitpunkt: `${KT}T12:00:00Z`, typ: "kommen", grund: "Nachtrag" });
+assert.equal(r.status, 400, "abgeschlossener Monat gesperrt");
+r = await api("POST", "/api/zeit/abschluss", admin, { monat: M });
+assert.equal(r.status, 400, "laufender Monat kann nicht abgeschlossen werden");
+log("Monatsbericht, CSV-Export, Monatsabschluss sperrt Änderungen");
+
+const prot = ok(await api("GET", "/api/collections/protokoll/records?perPage=100", admin), "protokoll");
+assert.ok(prot.totalItems >= 5);
+r = await api("GET", "/api/collections/protokoll/records", anna);
+assert.equal(r.data.items.length, 0);
+const team = ok(await api("GET", `/api/zeit/team?von=${UV}&bis=${UB}`, anna), "team");
+assert.equal(team.abwesenheiten.length, 1);
+const feiertage = ok(await api("GET", "/api/zeit/feiertage?jahr=2027", anna), "feiertage");
+assert.equal(feiertage.feiertage.length, 13);
+log(`Protokoll (${prot.totalItems} Einträge), Team-Kalender, Feiertage`);
+
+// Deaktivierte Mitarbeiter können sich nicht anmelden
+ok(await api("PATCH", `/api/collections/users/records/${ma.id}`, admin, { aktiv: false }), "deaktivieren");
+r = await api("POST", "/api/collections/users/auth-with-password", null, { identity: "anna@praxis.test", password: "Anna12345!" });
+assert.ok(r.status >= 400);
+log("Deaktivierte Mitarbeiterin kann sich nicht mehr anmelden");
+
+console.log("\nAlle Integrationstests bestanden.");

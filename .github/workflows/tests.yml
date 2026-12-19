@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rechenkern
+        run: cd server && npm test
+      - name: API-Integrationstest gegen echten PocketBase-Server
+        run: |
+          curl -fsSL -o /tmp/pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.6/pocketbase_0.40.6_linux_amd64.zip
+          unzip -q /tmp/pb.zip pocketbase -d /tmp
+          cd server
+          /tmp/pocketbase superuser upsert ci@example.com Geheim12345 --dir=/tmp/pb_data --migrationsDir=./pb_migrations
+          /tmp/pocketbase serve --dir=/tmp/pb_data --migrationsDir=./pb_migrations --hooksDir=./pb_hooks --publicDir=./pb_public --http=127.0.0.1:8090 &
+          sleep 3
+          PB_SU_EMAIL=ci@example.com PB_SU_PASS=Geheim12345 npm run test:api
+
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+      - run: cd app && flutter pub get && flutter analyze && flutter test
