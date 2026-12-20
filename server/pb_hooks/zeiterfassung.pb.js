@@ -152,6 +152,7 @@ routerAdd(
     return e.json(200, {
       name: daten.mitarbeiter.name,
       praxisname: einst.praxisname,
+      logo: einst.logo || "",
       jetzt: new Date(jetzt).toISOString(),
       heute: zr.tage[zr.tage.length - 1],
       woche: Object.assign(sum(wochenStart), { sollGanzeWoche: wochenSoll }),

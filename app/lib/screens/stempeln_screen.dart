@@ -6,6 +6,7 @@ import '../api.dart';
 import '../format.dart';
 import '../nfc.dart';
 import 'gemeinsam.dart';
+import 'stempel_knopf.dart';
 
 class StempelnScreen extends StatefulWidget {
   const StempelnScreen({super.key, required this.api, required this.onAbgemeldet});
@@ -192,77 +193,50 @@ class StempelnScreenState extends State<StempelnScreen> {
 
   Widget _stempelKnoepfe(ThemeData t) {
     final status = _aktuellerStatus;
-    final gross = FilledButton.styleFrom(minimumSize: const Size.fromHeight(64), textStyle: t.textTheme.titleMedium);
+    final logo = (_status?['logo'] as String?) ?? '';
     final mittel = OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52));
-    final nfcText = Platform.isIOS ? 'NFC-Tag scannen' : 'NFC-Tag lesen';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
-          style: gross,
+        Center(
+          child: StempelKnopf(
+            status: status,
+            laeuft: _laeuft,
+            logoUrl: logo.isEmpty ? null : '${api.serverUrl}$logo',
+            onTap: () => _stempeln(aktion: status == 'aus' ? 'kommen' : 'gehen'),
+          ),
+        ),
+        const SizedBox(height: 18),
+        if (status == 'da')
+          OutlinedButton.icon(
+            style: mittel,
+            onPressed: _laeuft ? null : () => _stempeln(aktion: 'pause_start'),
+            icon: const Icon(Icons.coffee_outlined),
+            label: const Text('Pause starten'),
+          ),
+        if (status == 'pause')
+          FilledButton.tonalIcon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _laeuft ? null : () => _stempeln(aktion: 'pause_ende'),
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Pause beenden'),
+          ),
+        if (status != 'aus') const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: mittel,
           onPressed: _laeuft ? null : _nfcLesen,
           icon: const Icon(Icons.nfc),
-          label: Text(nfcText),
+          label: Text(Platform.isIOS ? 'Mit NFC-Tag stempeln' : 'NFC-Tag lesen'),
         ),
         if (Platform.isAndroid)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              'Tipp: Einfach das entsperrte Handy an den Tag halten, die App öffnet sich von selbst.',
+              'Tipp: Einfach das entsperrte Handy an den Tag am Eingang halten.',
               textAlign: TextAlign.center,
               style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
             ),
           ),
-        const SizedBox(height: 16),
-        Text('Ohne Tag stempeln', style: t.textTheme.labelLarge),
-        const SizedBox(height: 8),
-        if (status == 'aus')
-          OutlinedButton.icon(
-            style: mittel,
-            onPressed: _laeuft ? null : () => _stempeln(aktion: 'kommen'),
-            icon: const Icon(Icons.login),
-            label: const Text('Kommen'),
-          ),
-        if (status == 'da')
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                style: mittel,
-                onPressed: _laeuft ? null : () => _stempeln(aktion: 'pause_start'),
-                icon: const Icon(Icons.coffee_outlined),
-                label: const Text('Pause'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                style: mittel,
-                onPressed: _laeuft ? null : () => _stempeln(aktion: 'gehen'),
-                icon: const Icon(Icons.logout),
-                label: const Text('Gehen'),
-              ),
-            ),
-          ]),
-        if (status == 'pause')
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                style: mittel,
-                onPressed: _laeuft ? null : () => _stempeln(aktion: 'pause_ende'),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Pause beenden'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                style: mittel,
-                onPressed: _laeuft ? null : () => _stempeln(aktion: 'gehen'),
-                icon: const Icon(Icons.logout),
-                label: const Text('Gehen'),
-              ),
-            ),
-          ]),
       ],
     );
   }

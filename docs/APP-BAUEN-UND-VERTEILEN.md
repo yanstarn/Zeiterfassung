@@ -67,6 +67,8 @@ Wichtige Dateien:
 | `lib/api.dart` | Verbindung zum Server, alle Aufrufe |
 | `lib/nfc.dart` | NFC-Tag lesen und den Tag-Code erkennen |
 | `lib/screens/stempeln_screen.dart` | Startseite mit Stempeln und Übersicht |
+| `lib/screens/stempel_knopf.dart` | Runder Stempel-Knopf mit Praxislogo |
+| `assets/logo.png` | Platzhalter-Logo, falls im Admin keins hochgeladen ist (einfach ersetzen) |
 | `lib/screens/konto_screen.dart` | Stundenkonto pro Monat |
 | `lib/screens/abwesenheiten_screen.dart` | Urlaub, Krankmeldung, Team |
 | `android/app/src/main/AndroidManifest.xml` | NFC-Berechtigung, Öffnen per Tag |

@@ -67,6 +67,8 @@ function einstellungen() {
       freie_tage: jsonFeld(rec, "freie_tage", []),
       ueberstunden_warnung_minuten: rec.getInt("ueberstunden_warnung_minuten"),
       startdatum: z.nurDatum(rec.getString("startdatum")),
+      // Pfad zum Praxislogo (oder leer), relativ zur Server-Adresse
+      logo: rec.getString("logo") ? "/api/files/einstellungen/" + rec.id + "/" + rec.getString("logo") + "?thumb=512x512f" : "",
     };
   } catch (err) {
     // noch keine Einstellungen gespeichert

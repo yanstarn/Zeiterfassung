@@ -148,6 +148,7 @@ log("Stempeln per NFC, Pause, Gerätebindung, Doppel-Tap-Schutz");
 const status = ok(await api("GET", "/api/zeit/status", anna), "status");
 assert.equal(status.heute.status, "da");
 assert.equal(status.praxisname, "Testpraxis");
+assert.equal(status.logo, "", "noch kein Logo hochgeladen");
 assert.equal(typeof status.saldoGesamt, "number");
 log(`Status: ${status.heute.status}, Saldo gesamt ${status.saldoGesamt} min, Resturlaub ${status.urlaub.rest}`);
 

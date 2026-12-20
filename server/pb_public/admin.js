@@ -177,6 +177,16 @@ const api = {
   get(p) {
     return this.req("GET", p);
   },
+  /** Datei hochladen (multipart), z.B. das Praxislogo */
+  async hochladen(p, formData) {
+    const res = await fetch(p, { method: "PATCH", headers: this.token ? { Authorization: this.token } : {}, body: formData });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const feld = data && data.data && Object.values(data.data)[0];
+      throw new Error((feld && feld.message) || (data && data.message) || `Fehler ${res.status}`);
+    }
+    return data;
+  },
   post(p, b) {
     return this.req("POST", p, b || {});
   },
@@ -1180,6 +1190,15 @@ async function einstellungen(main) {
       <label class="haken"><input type="checkbox" name="pausen_automatisch" ${e.pausen_automatisch ? "checked" : ""} /> Fehlende Pausen automatisch abziehen (ArbZG: ab 6 h 30 min, ab 9 h 45 min)</label>
       <label class="feld">Praxis-Netz (IP-Bereich des WLANs, mehrere mit Komma)<input name="praxisnetze" value="${esc(e.praxisnetze)}" placeholder="192.168.178.0/24" /></label>
       <label class="haken"><input type="checkbox" name="manuell_nur_im_praxisnetz" ${e.manuell_nur_im_praxisnetz ? "checked" : ""} /> Stempeln ohne NFC außerhalb des Praxis-WLANs nur mit Kommentar</label>
+      <h3>Praxislogo</h3>
+      <p class="leise">Erscheint in der App als großer runder Stempel-Knopf. Am besten ein quadratisches Bild (PNG oder JPG, max. 2 MB) mit dem Logo in der Mitte.</p>
+      <div class="zeile" style="margin-bottom:14px">
+        <div style="width:96px;height:96px;border-radius:50%;border:1px solid var(--linie);background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden">
+          ${e.logo ? `<img src="/api/files/einstellungen/${e.id}/${esc(e.logo)}?thumb=512x512f" alt="Praxislogo" style="width:80%;height:80%;object-fit:contain" />` : `<span class="leise">kein Logo</span>`}
+        </div>
+        <label class="knopf" style="cursor:pointer">Logo hochladen<input type="file" id="logo-datei" accept="image/png,image/jpeg,image/webp" hidden /></label>
+        ${e.logo ? `<button type="button" class="gefahr" id="logo-weg">Logo entfernen</button>` : ""}
+      </div>
       <h3>Zusätzliche freie Tage der Praxis</h3>
       <p class="leise">Gelten jedes Jahr (Format TT.MM.) oder einmalig (TT.MM.JJJJ). Anteil 1 = ganzer Tag frei, 0,5 = halber Tag.</p>
       <div id="freie">${freie.map((f) => freierTagZeile(f)).join("")}</div>
@@ -1206,6 +1225,26 @@ async function einstellungen(main) {
     <div class="tabelle"><table>${ft.feiertage.map((f) => `<tr><td style="width:140px">${f.wochentag} ${datumDE(f.datum)}</td><td>${esc(f.name)}</td></tr>`).join("")}</table></div>
     <p class="leise">Werden automatisch jedes Jahr berechnet.</p>`;
 
+  $("#logo-datei").onchange = async (ev) => {
+    const datei = ev.target.files[0];
+    if (!datei) return;
+    const fd = new FormData();
+    fd.append("logo", datei);
+    try {
+      await api.hochladen(`/api/collections/einstellungen/records/${e.id}`, fd);
+      melde("Logo gespeichert. Die App zeigt es beim nächsten Öffnen.");
+      router();
+    } catch (err) {
+      melde(err.message, true);
+    }
+  };
+  const logoWeg = $("#logo-weg");
+  if (logoWeg)
+    logoWeg.onclick = async () => {
+      if (!bestaetige("Logo entfernen?")) return;
+      await api.patch(`/api/collections/einstellungen/records/${e.id}`, { logo: null });
+      router();
+    };
   $("#frei-neu").onclick = () => $("#freie").insertAdjacentHTML("beforeend", freierTagZeile({ tag: "", name: "", anteil: 1 }));
   $("#freie").onclick = (ev) => {
     if (ev.target.matches("[data-entfernen]")) ev.target.closest(".zeile").remove();

@@ -59,6 +59,7 @@ Im Browser (an jedem PC im Praxis-Netz) die Admin-Adresse öffnen und mit dem Pr
    - Praxisname eintragen.
    - **Stundenkonto führen ab**: den Tag, ab dem die App gilt (am besten ein Monatserster, z.B. 01.01.2027). Ältere Überstunden trägst du als Startsaldo ein (siehe unten).
    - **Praxis-Netz**: der IP-Bereich aus Schritt 1, z.B. `192.168.178.0/24`.
+   - **Praxislogo** hochladen (quadratisch, PNG oder JPG). Es erscheint in der App als großer runder Stempel-Knopf. Ohne Logo zeigt die App eine Uhr als Platzhalter.
    - Freie Tage wie Heiligabend und Silvester prüfen (sind als ganze freie Tage voreingestellt, „0,5“ für halbe Tage).
 2. **Mitarbeiter** → „Mitarbeiter anlegen“: Name, E-Mail, Start-Passwort, Eintrittsdatum.
    Danach in der Mitarbeiter-Ansicht:

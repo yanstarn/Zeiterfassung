@@ -21,6 +21,7 @@ Solange noch nicht alles geklärt ist, arbeitet die App mit diesen Standardwerte
 
 ## Stempeln
 
+- In der App ist das **Praxislogo der Stempel-Knopf**: antippen = Kommen bzw. Gehen. Der Ring um das Logo zeigt den Status (grün eingestempelt, orange Pause, grau nicht da). *Logo änderbar: Einstellungen → Praxislogo.*
 - Die Uhrzeit kommt immer vom Server, nicht vom Handy.
 - Am NFC-Tag erkennt die App selbst, ob Kommen oder Gehen. Ein zweites Antippen innerhalb einer Minute wird ignoriert.
 - Ohne Tag (Knopf in der App) außerhalb des Praxis-WLANs nur mit Kommentar; der Admin sieht diese Buchungen markiert. *Abschaltbar: Einstellungen.*
