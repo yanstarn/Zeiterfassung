@@ -44,11 +44,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: 3.50.3
-      - run: cd app && flutter pub get && flutter build apk --release
+      # Maven Central drosselt GitHub-Runner manchmal (HTTP 429): bis zu 3 Versuche
+      - run: |
+          cd app && flutter pub get
+          for i in 1 2 3; do flutter build apk --release && exit 0; echo "Versuch $i fehlgeschlagen, warte …"; sleep 60; done
+          exit 1
       - run: cp app/build/app/outputs/flutter-apk/app-release.apk zeiterfassung.apk
       - uses: actions/upload-artifact@v4
         with:
