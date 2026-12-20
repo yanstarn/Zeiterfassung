@@ -552,6 +552,20 @@ routerAdd(
       zeilen = d.monatsWerte(monat);
     }
     const h = z.dezimalStunden;
+    if (art === "datev") {
+      const einst = d.einstellungen();
+      if (!String(einst.datev_beraternummer || "").trim() || !String(einst.datev_mandantennummer || "").trim()) {
+        throw new BadRequestError("Bitte zuerst unter Einstellungen die DATEV-Berater- und Mandantennummer eintragen.");
+      }
+      const r = z.datevLodas(monat, zeilen, einst);
+      if (!r.lohnarten) throw new BadRequestError("Bitte zuerst unter Einstellungen mindestens eine Lohnart eintragen.");
+      if (r.ohnePersonalnummer.length) {
+        throw new BadRequestError("Ohne Personalnummer: " + r.ohnePersonalnummer.join(", ") + ". Bitte unter Mitarbeiter ergänzen.");
+      }
+      e.response.header().set("Content-Type", "text/plain; charset=utf-8");
+      e.response.header().set("Content-Disposition", 'attachment; filename="lodas-' + monat + '.txt"');
+      return e.string(200, r.text);
+    }
     let csv;
     if (art === "tage") {
       // Tagesliste aller Mitarbeiter

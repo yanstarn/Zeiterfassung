@@ -45,7 +45,13 @@ migrate(
     rec.set("erinnerung_minuten", 60);
     rec.set("mindestbesetzung", { mo: 0, di: 0, mi: 0, do: 0, fr: 0, sa: 0, so: 0 });
     rec.set("backup_mail_modus", "fehler");
-    rec.set("datev_lohnarten", { stunden: "", urlaub: "", krank: "", ueberstunden: "" });
+    rec.set("datev_lohnarten", {
+      stunden: { la: "", bs: 1 },
+      ueberstunden: { la: "", bs: 1 },
+      urlaub: { la: "", bs: 10 },
+      krank: { la: "", bs: 10 },
+      kind_krank: { la: "", bs: 10 },
+    });
     app.save(rec);
   },
   (app) => {

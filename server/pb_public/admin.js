@@ -126,6 +126,14 @@ const ARTEN = {
 };
 const TYPEN = { kommen: "Kommen", gehen: "Gehen", pause_start: "Pause Start", pause_ende: "Pause Ende", storno: "Storno" };
 const QUELLEN = { nfc: "NFC", app: "App", admin: "Admin", korrektur: "Korrekturantrag", terminal: "Empfangs-Terminal" };
+const DATEV_WERTE = [
+  ["stunden", "Arbeitsstunden (Ist)", 1],
+  ["ueberstunden", "Überstunden des Monats", 1],
+  ["urlaub", "Urlaubstage", 10],
+  ["krank", "Krankheitstage", 10],
+  ["kind_krank", "Kind krank (Tage)", 10],
+];
+
 const HINWEISE = {
   doppelt_kommen: "Doppeltes Kommen",
   gehen_ohne_kommen: "Gehen ohne Kommen",
@@ -1169,6 +1177,28 @@ function modellDialog(maId, md) {
 // Berichte
 // ===========================================================================
 
+/** Kompakter Stundenzettel für den Sammeldruck (eine Seite pro Person). */
+function stundenzettelDruck(z, monat, k) {
+  const zeilen = k.tage
+    .map((t) => {
+      const bem = [t.feiertag, t.freierTag, t.abwesenheit ? ARTEN[t.abwesenheit.art] + (t.abwesenheit.halbtag ? " ½" : "") : "", t.offline ? "offline erfasst" : "", ...t.hinweise.filter((h) => h !== "pause_abgezogen").map((h) => HINWEISE[h] || h)]
+        .filter(Boolean)
+        .join(", ");
+      return `<tr><td>${t.wochentag} ${datumDE(t.datum).substring(0, 6)}</td><td>${esc(t.beginn)}</td><td>${esc(t.ende)}</td><td class="zahl">${t.pause ? std(t.pause) : ""}</td>
+        <td class="zahl">${t.soll ? std(t.soll) : ""}</td><td class="zahl">${t.ist || t.gutschrift ? std(t.ist + t.gutschrift) : ""}</td><td class="zahl">${t.saldo ? std(t.saldo, true) : ""}</td><td>${esc(bem)}</td></tr>`;
+    })
+    .join("");
+  return `<section class="zettel">
+    <h2>Stundenzettel ${esc(z.name)} – ${monatName(monat)}</h2>
+    <p>${esc(praxisname)}${z.personalnummer ? ` · Personalnummer ${esc(z.personalnummer)}` : ""}</p>
+    <table><thead><tr><th>Tag</th><th>Kommen</th><th>Gehen</th><th class="zahl">Pause</th><th class="zahl">Soll</th><th class="zahl">Ist</th><th class="zahl">Saldo</th><th>Bemerkung</th></tr></thead>
+    <tbody>${zeilen}</tbody>
+    <tfoot><tr><td colspan="4">Summe</td><td class="zahl">${std(k.summe.soll)}</td><td class="zahl">${std(k.summe.ist + k.summe.gutschrift)}</td><td class="zahl">${std(k.summe.saldo, true)}</td><td></td></tr></tfoot></table>
+    <p>Übertrag Vormonat ${std(k.saldoVorher, true)} · Stundenkonto gesamt ${std(k.saldoGesamt, true)} · Urlaub genommen ${String(z.urlaubstage).replace(".", ",")} Tage · Resturlaub ${String(z.urlaubRest).replace(".", ",")} Tage</p>
+    <div class="unterschrift"><div>Datum, Unterschrift Mitarbeiter/in</div><div>Datum, Unterschrift Praxis</div></div>
+  </section>`;
+}
+
 async function berichte(main, [monat]) {
   monat = monat || monatPlus(monatISO(), -1);
   const d = await api.get(`/api/zeit/monat?monat=${monat}`);
@@ -1187,6 +1217,8 @@ async function berichte(main, [monat]) {
         <div class="zeile">
           <button id="csv">CSV fürs Lohnbüro</button>
           <button id="csv-tage">CSV Tagesliste</button>
+          <button id="datev">DATEV LODAS</button>
+          <button id="alle-drucken">Alle Stundenzettel drucken / PDF</button>
           ${d.abschluss ? `<button id="entsperren" class="gefahr">Entsperren</button>` : `<button id="abschliessen" class="primaer" ${vorbei ? "" : "disabled"}>Monat abschließen</button>`}
         </div>
       </div>
@@ -1206,22 +1238,47 @@ async function berichte(main, [monat]) {
         )
         .join("")}
     </table></div>
-    <p class="leise">Alle Stunden in h:mm. Die CSV-Datei nutzt Dezimalstunden (7,50) und Semikolon und öffnet sich direkt in Excel. Einzelne Stundenzettel zum Unterschreiben unter „Zeiten“ → „Stundenzettel drucken“.</p>`;
+    <p class="leise">Alle Stunden in h:mm. Die CSV-Datei nutzt Dezimalstunden (7,50) und Semikolon und öffnet sich direkt in Excel.
+      „Alle Stundenzettel“ öffnet den Druckdialog: dort „Als PDF sichern“ wählen, um eine PDF-Datei zu erhalten.
+      DATEV LODAS: Import-Datei für das Lohnbüro (Berater-/Mandantennummer und Lohnarten unter Einstellungen; bitte einmal mit dem Lohnbüro abstimmen).</p>
+    <div class="druck-alle" id="druck-alle"></div>`;
 
   $("#vor").onclick = () => (location.hash = `#/berichte/${monatPlus(monat, -1)}`);
   $("#nach").onclick = () => (location.hash = `#/berichte/${monatPlus(monat, 1)}`);
   const lade = async (art) => {
     const res = await fetch(`/api/zeit/export?monat=${monat}&art=${art}`, { headers: { Authorization: api.token } });
-    if (!res.ok) return melde("Export fehlgeschlagen.", true);
+    if (!res.ok) {
+      let text = "Export fehlgeschlagen.";
+      try {
+        text = (await res.json()).message || text;
+      } catch {
+        /* egal */
+      }
+      return melde(text, true);
+    }
     const blob = await res.blob();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `zeiterfassung-${monat}${art === "tage" ? "-tage" : ""}.csv`;
+    a.download = art === "datev" ? `lodas-${monat}.txt` : `zeiterfassung-${monat}${art === "tage" ? "-tage" : ""}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
   $("#csv").onclick = () => lade("monat");
   $("#csv-tage").onclick = () => lade("tage");
+  $("#datev").onclick = () => lade("datev");
+  $("#alle-drucken").onclick = async () => {
+    const ziel = $("#druck-alle");
+    ziel.innerHTML = "";
+    try {
+      const konten = await Promise.all(d.zeilen.map((z) => api.get(`/api/zeit/konto?mitarbeiter=${z.mitarbeiter}&monat=${monat}`)));
+      ziel.innerHTML = d.zeilen.map((z, i) => stundenzettelDruck(z, monat, konten[i])).join("");
+      document.body.classList.add("alle-drucken");
+      window.addEventListener("afterprint", () => document.body.classList.remove("alle-drucken"), { once: true });
+      window.print();
+    } catch (err) {
+      melde(err.message, true);
+    }
+  };
   const ab = $("#abschliessen");
   if (ab)
     ab.onclick = async () => {
@@ -1289,6 +1346,20 @@ async function einstellungen(main) {
       <div class="zeile" style="margin-bottom:14px">${["mo", "di", "mi", "do", "fr", "sa", "so"]
         .map((t, i) => `<label class="feld" style="width:64px">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}<input name="mb_${t}" type="number" min="0" max="50" value="${esc((e.mindestbesetzung || {})[t] || 0)}" /></label>`)
         .join("")}</div>
+      <h3>Lohnbüro (DATEV LODAS)</h3>
+      <p class="leise">Für den Export unter Berichte → „DATEV LODAS“. Nummern und Lohnarten bekommst du vom Lohnbüro. Lohnart leer = Wert wird nicht übergeben. Bearbeitungsschlüssel: 1 = Stunden, 10 = Tage.</p>
+      <div class="formular-raster">
+        <label class="feld">Beraternummer<input name="datev_beraternummer" value="${esc(e.datev_beraternummer)}" inputmode="numeric" /></label>
+        <label class="feld">Mandantennummer<input name="datev_mandantennummer" value="${esc(e.datev_mandantennummer)}" inputmode="numeric" /></label>
+      </div>
+      <div class="tabelle" style="max-width:560px;margin-bottom:14px"><table><tr><th>Wert</th><th>Lohnart</th><th>BS</th></tr>
+        ${DATEV_WERTE.map(([k, name, bs]) => {
+          const v = (e.datev_lohnarten || {})[k];
+          const la = v && typeof v === "object" ? v.la : v || "";
+          const b = v && typeof v === "object" && v.bs ? v.bs : bs;
+          return `<tr><td>${name}</td><td><input name="la_${k}" value="${esc(la)}" style="width:90px" inputmode="numeric" /></td><td><input name="bs_${k}" value="${esc(b)}" style="width:60px" inputmode="numeric" /></td></tr>`;
+        }).join("")}
+      </table></div>
       <h3>Zusätzliche freie Tage der Praxis</h3>
       <p class="leise">Gelten jedes Jahr (Format TT.MM.) oder einmalig (TT.MM.JJJJ). Anteil 1 = ganzer Tag frei, 0,5 = halber Tag.</p>
       <div id="freie">${freie.map((f) => freierTagZeile(f)).join("")}</div>
@@ -1362,6 +1433,9 @@ async function einstellungen(main) {
         manuell_nur_im_praxisnetz: w.manuell_nur_im_praxisnetz,
         offline_max_tage: Number(w.offline_max_tage) || 0,
         erinnerung_minuten: Number(w.erinnerung_minuten) || 0,
+        datev_beraternummer: w.datev_beraternummer.trim(),
+        datev_mandantennummer: w.datev_mandantennummer.trim(),
+        datev_lohnarten: Object.fromEntries(DATEV_WERTE.map(([k, , bs]) => [k, { la: String(w["la_" + k] || "").trim(), bs: Number(w["bs_" + k]) || bs }])),
         mindestbesetzung: Object.fromEntries(["mo", "di", "mi", "do", "fr", "sa", "so"].map((t) => [t, Number(w["mb_" + t]) || 0])),
         freie_tage: freieTage,
       });

@@ -544,7 +544,8 @@ code {
 }
 
 /* Stundenzettel (Druck) */
-.nur-druck {
+.nur-druck,
+.druck-alle {
   display: none;
 }
 @media print {
@@ -556,6 +557,34 @@ code {
   }
   .nur-druck {
     display: block;
+  }
+  /* Sammeldruck: nur die Stundenzettel, je Person eine Seite */
+  body.alle-drucken main > *:not(.druck-alle) {
+    display: none !important;
+  }
+  body.alle-drucken .druck-alle {
+    display: block;
+  }
+  .zettel {
+    break-after: page;
+  }
+  .zettel:last-child {
+    break-after: auto;
+  }
+  .zettel h2 {
+    margin: 0 0 4px;
+  }
+  .zettel table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .zettel th,
+  .zettel td {
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+  }
+  .zettel .zahl {
+    text-align: right;
   }
   .layout {
     display: block;

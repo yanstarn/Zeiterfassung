@@ -293,3 +293,20 @@ test("Mindestbesetzung: Abwesenheiten und Anträge senken die Besetzung", () => 
   assert.equal(mitAntrag[1].unter, true);
   assert.deepEqual(mitAntrag[1].abwesend, ["A", "C"]);
 });
+
+test("DATEV LODAS: Kopf, Satzbeschreibung und Bewegungsdaten", () => {
+  const zeilen = [
+    { name: "Anna", personalnummer: "00012", ist: 9630, saldoMonat: 150, urlaubstage: 2.5, kranktage: 0, kindKranktage: 0 },
+    { name: "Ohne Nummer", personalnummer: "", ist: 600 },
+  ];
+  const e = { datev_beraternummer: "1234567", datev_mandantennummer: "54321", datev_lohnarten: { stunden: "100", ueberstunden: { la: "200", bs: 1 }, urlaub: "300", krank: "" } };
+  const r = z.datevLodas("2027-03", zeilen, e);
+  const t = r.text.split("\r\n");
+  assert.ok(t.includes("BeraterNr=1234567") && t.includes("MandantenNr=54321"));
+  assert.ok(t.includes("1;u_lod_bwd_buchung_standard;abrechnung_zeitraum#bwd;bs_nr#bwd;bs_wert_butab#bwd;la_eigene#bwd;pnr#bwd;"));
+  assert.ok(t.includes("1;01.03.2027;1;160,50;100;00012;"), "Ist-Stunden");
+  assert.ok(t.includes("1;01.03.2027;1;2,50;200;00012;"), "Überstunden");
+  assert.ok(t.includes("1;01.03.2027;10;2,50;300;00012;"), "Urlaubstage");
+  assert.equal(r.zeilen, 3, "Krank ohne Lohnart und Nullwerte werden nicht übergeben");
+  assert.deepEqual(r.ohnePersonalnummer, ["Ohne Nummer"]);
+});

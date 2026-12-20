@@ -242,6 +242,13 @@ const csvRes = await fetch(URL_ + `/api/zeit/export?monat=${V}&art=tage`, { head
 const csv = await csvRes.text();
 assert.equal(csvRes.status, 200);
 assert.ok(csv.includes("Anna M.") && csv.includes("Personalnr"));
+let dv = await fetch(URL_ + `/api/zeit/export?monat=${V}&art=datev`, { headers: { Authorization: admin } });
+assert.equal(dv.status, 400, "ohne Beraternummer kein DATEV-Export");
+ok(await api("PATCH", `/api/collections/einstellungen/records/${einst.id}`, admin, { datev_beraternummer: "1234567", datev_mandantennummer: "54321", datev_lohnarten: { stunden: { la: "100", bs: 1 }, urlaub: { la: "300", bs: 10 } } }), "datev einst");
+dv = await fetch(URL_ + `/api/zeit/export?monat=${V}&art=datev`, { headers: { Authorization: admin } });
+const lodas = await dv.text();
+assert.equal(dv.status, 200, lodas);
+assert.ok(lodas.includes("[Bewegungsdaten]") && lodas.includes("MandantenNr=54321") && /\r\n1;01\.\d\d\.\d{4};1;[\d,]+;100;/.test(lodas), lodas);
 ok(await api("POST", "/api/zeit/abschluss", admin, { monat: V }), "abschluss");
 r = await api("POST", "/api/zeit/abschluss", admin, { monat: V });
 assert.equal(r.status, 400);
@@ -249,7 +256,7 @@ r = await api("POST", "/api/collections/buchungen/records", admin, { mitarbeiter
 assert.equal(r.status, 400, "abgeschlossener Monat gesperrt");
 r = await api("POST", "/api/zeit/abschluss", admin, { monat: M });
 assert.equal(r.status, 400, "laufender Monat kann nicht abgeschlossen werden");
-log("Monatsbericht, CSV-Export, Monatsabschluss sperrt Änderungen");
+log("Monatsbericht, CSV-Export, DATEV LODAS, Monatsabschluss sperrt Änderungen");
 
 const prot = ok(await api("GET", "/api/collections/protokoll/records?perPage=100", admin), "protokoll");
 assert.ok(prot.totalItems >= 5);

@@ -781,7 +781,82 @@ function besetzungsPlan(von, bis, personen, einstellungen, zusatz) {
   return tage;
 }
 
+// ---------------------------------------------------------------------------
+// DATEV LODAS (ASCII-Import Bewegungsdaten)
+// ---------------------------------------------------------------------------
+
+/**
+ * Welche Werte als welche Lohnart übergeben werden. Bearbeitungsschlüssel (BS):
+ * 1 = Stunden, 10 = Tage. Lohnart leer = nicht übergeben.
+ */
+var DATEV_WERTE = [
+  { schluessel: "stunden", name: "Arbeitsstunden (Ist)", bs: 1, wert: function (z) { return (z.ist || 0) / 60; } },
+  { schluessel: "ueberstunden", name: "Überstunden des Monats", bs: 1, wert: function (z) { return Math.max(0, z.saldoMonat || 0) / 60; } },
+  { schluessel: "urlaub", name: "Urlaubstage", bs: 10, wert: function (z) { return z.urlaubstage || 0; } },
+  { schluessel: "krank", name: "Krankheitstage", bs: 10, wert: function (z) { return z.kranktage || 0; } },
+  { schluessel: "kind_krank", name: "Kind krank (Tage)", bs: 10, wert: function (z) { return z.kindKranktage || 0; } },
+];
+
+/** Lohnarten-Einstellung lesen: { stunden: "100" } oder { stunden: { la: "100", bs: 1 } }. */
+function datevLohnart(einstellungen, schluessel, standardBs) {
+  var la = ((einstellungen && einstellungen.datev_lohnarten) || {})[schluessel];
+  if (la && typeof la === "object") return { la: String(la.la || "").trim(), bs: Number(la.bs) || standardBs };
+  return { la: String(la || "").trim(), bs: standardBs };
+}
+
+/**
+ * Erzeugt die LODAS-Importdatei für einen Monat.
+ * Ergebnis: { text, ohnePersonalnummer: [namen], zeilen: Anzahl Bewegungsdaten }
+ */
+function datevLodas(monat, zeilen, einstellungen) {
+  var e = einstellungen || {};
+  var datum = "01." + monat.substring(5, 7) + "." + monat.substring(0, 4);
+  var arten = DATEV_WERTE.map(function (w) {
+    var l = datevLohnart(e, w.schluessel, w.bs);
+    return { la: l.la, bs: l.bs, wert: w.wert };
+  }).filter(function (a) { return a.la; });
+  var daten = [];
+  var ohne = [];
+  zeilen.forEach(function (z) {
+    var pnr = String(z.personalnummer || "").trim();
+    if (!pnr) {
+      ohne.push(z.name);
+      return;
+    }
+    arten.forEach(function (a) {
+      var w = Math.round(a.wert(z) * 100) / 100;
+      if (!w) return;
+      daten.push(["1", datum, String(a.bs), String(w.toFixed(2)).replace(".", ","), a.la, pnr].join(";") + ";");
+    });
+  });
+  var text = [
+    "[Allgemein]",
+    "Ziel=LODAS",
+    "Version_SST=1.0",
+    "BeraterNr=" + String(e.datev_beraternummer || "").trim(),
+    "MandantenNr=" + String(e.datev_mandantennummer || "").trim(),
+    "Feldtrennzeichen=;",
+    "Zahlenkomma=,",
+    "Datumsformat=TT.MM.JJJJ",
+    "Stringbegrenzer=\"",
+    "Kommentarzeichen=*",
+    "BetrieblichePNrVerwenden=Nein",
+    "",
+    "* Zeiterfassung, Abrechnungsmonat " + monat,
+    "",
+    "[Satzbeschreibung]",
+    "1;u_lod_bwd_buchung_standard;abrechnung_zeitraum#bwd;bs_nr#bwd;bs_wert_butab#bwd;la_eigene#bwd;pnr#bwd;",
+    "",
+    "[Bewegungsdaten]",
+  ]
+    .concat(daten)
+    .join("\r\n");
+  return { text: text + "\r\n", ohnePersonalnummer: ohne, zeilen: daten.length, lohnarten: arten.length };
+}
+
 module.exports = {
+  DATEV_WERTE: DATEV_WERTE,
+  datevLodas: datevLodas,
   besetzungsPlan: besetzungsPlan,
   pad: pad,
   plusTage: plusTage,
