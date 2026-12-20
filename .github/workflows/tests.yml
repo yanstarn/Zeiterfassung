@@ -33,3 +33,25 @@ jobs:
           channel: stable
           flutter-version: 3.50.3
       - run: cd app && flutter pub get && flutter analyze && flutter test
+
+  # Fertige Android-App zum Herunterladen (Actions → letzter Lauf → Artifacts → zeiterfassung-android)
+  apk:
+    needs: app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+      - run: cd app && flutter pub get && flutter build apk --release
+      - run: cp app/build/app/outputs/flutter-apk/app-release.apk zeiterfassung.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zeiterfassung-android
+          path: zeiterfassung.apk
+          retention-days: 90
