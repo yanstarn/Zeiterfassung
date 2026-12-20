@@ -34,7 +34,7 @@ class StempelKnopf extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final ringFarbe = switch (status) {
-      'da' => t.colorScheme.primary,
+      'da' => const Color(0xFF69AA4D), // Grün aus dem Praxislogo
       'pause' => Colors.orange.shade700,
       _ => t.colorScheme.outlineVariant,
     };
@@ -81,7 +81,7 @@ class StempelKnopf extends StatelessWidget {
                             onTap!();
                           },
                     child: Padding(
-                      padding: EdgeInsets.all(groesse * 0.18),
+                      padding: EdgeInsets.all(groesse * 0.14),
                       child: Opacity(opacity: laeuft ? 0.4 : 1, child: logo),
                     ),
                   ),

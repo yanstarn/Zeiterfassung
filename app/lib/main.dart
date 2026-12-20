@@ -21,7 +21,9 @@ Future<void> main() async {
   runApp(ZeiterfassungApp(api: api));
 }
 
-const praxisGruen = Color(0xFF1F6F5C);
+// Farben aus dem Praxislogo
+const praxisBlau = Color(0xFF0097B6);
+const praxisGruen = Color(0xFF69AA4D);
 
 class ZeiterfassungApp extends StatelessWidget {
   const ZeiterfassungApp({super.key, required this.api});
@@ -34,11 +36,11 @@ class ZeiterfassungApp extends StatelessWidget {
       title: 'Zeiterfassung',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: praxisGruen),
+        colorScheme: ColorScheme.fromSeed(seedColor: praxisBlau),
         useMaterial3: true,
       ),
       darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: praxisGruen, brightness: Brightness.dark),
+        colorScheme: ColorScheme.fromSeed(seedColor: praxisBlau, brightness: Brightness.dark),
         useMaterial3: true,
       ),
       locale: const Locale('de', 'DE'),
