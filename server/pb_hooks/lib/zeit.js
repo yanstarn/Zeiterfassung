@@ -746,7 +746,43 @@ var HINWEIS_TEXTE = {
   arbeit_an_freiem_tag: "Arbeit an freiem Tag",
 };
 
+// ---------------------------------------------------------------------------
+// Mindestbesetzung
+// ---------------------------------------------------------------------------
+
+var BESETZUNG_TAGE = ["mo", "di", "mi", "do", "fr", "sa", "so"];
+
+/**
+ * Wer ist an welchem Tag eingeplant? Eingeplant ist, wer laut Modell Soll hat
+ * und keine genehmigte (oder als zusatz übergebene) ganztägige Abwesenheit.
+ * personen: [{ id, name, mitarbeiter, modelle, abwesenheiten }]
+ * Ergebnis je Tag: { datum, geplant, min, unter, abwesend: [namen] }
+ */
+function besetzungsPlan(von, bis, personen, einstellungen, zusatz) {
+  var min = (einstellungen && einstellungen.mindestbesetzung) || {};
+  var tage = [];
+  for (var d = von; d <= bis; d = plusTage(d, 1)) {
+    var geplant = 0;
+    var mitSoll = 0;
+    var abwesend = [];
+    for (var i = 0; i < personen.length; i++) {
+      var p = personen[i];
+      if (sollTag(d, p.mitarbeiter, p.modelle, einstellungen).soll <= 0) continue;
+      mitSoll++;
+      var abw = abwesenheitAm(d, p.abwesenheiten, "genehmigt");
+      if (!abw && zusatz && zusatz.mitarbeiter === p.id && nurDatum(zusatz.von) <= d && d <= nurDatum(zusatz.bis || zusatz.von)) abw = zusatz;
+      if (abw && !abw.halbtag) abwesend.push(p.name);
+      else geplant++;
+    }
+    // Hat niemand Soll (Feiertag, Praxis zu), gilt keine Mindestbesetzung
+    var m = mitSoll ? Number(min[BESETZUNG_TAGE[wochentag(d)]]) || 0 : 0;
+    tage.push({ datum: d, geplant: geplant, min: m, unter: m > 0 && geplant < m, abwesend: abwesend });
+  }
+  return tage;
+}
+
 module.exports = {
+  besetzungsPlan: besetzungsPlan,
   pad: pad,
   plusTage: plusTage,
   plusMonate: plusMonate,

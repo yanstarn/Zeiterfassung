@@ -210,6 +210,12 @@ class Api {
 
   // --------------------------------------------------------- Abwesenheiten
 
+  /// Aktive Kollegen (für die Auswahl der Urlaubsvertretung).
+  Future<List<Map<String, dynamic>>> kollegen() async {
+    final r = await _req('GET', '/api/zeit/kollegen');
+    return ((r as Map)['kollegen'] as List<dynamic>).cast<Map<String, dynamic>>();
+  }
+
   Future<List<dynamic>> meineAbwesenheiten() async {
     final r = await _req('GET', '/api/collections/abwesenheiten/records', query: {
       'perPage': '200',
@@ -225,6 +231,7 @@ class Api {
     required String bis,
     bool halbtag = false,
     String kommentar = '',
+    String? vertretung,
   }) async {
     final r = await _req('POST', '/api/collections/abwesenheiten/records', body: {
       'art': art,
@@ -232,6 +239,7 @@ class Api {
       'bis': bis,
       'halbtag': halbtag,
       'kommentar': kommentar,
+      'vertretung': ?vertretung,
       'mitarbeiter': benutzer['id'],
       'status': 'beantragt',
     });

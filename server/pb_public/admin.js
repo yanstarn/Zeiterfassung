@@ -459,7 +459,7 @@ async function uebersicht(main) {
     ${
       d.antraege.length
         ? `<div class="tabelle"><table>
-        <tr><th>Mitarbeiter</th><th>Art</th><th>Zeitraum</th><th class="zahl">Arbeitstage</th><th>Kommentar</th><th>Überschneidung</th><th></th></tr>
+        <tr><th>Mitarbeiter</th><th>Art</th><th>Zeitraum</th><th class="zahl">Arbeitstage</th><th>Kommentar</th><th>Vertretung</th><th>Überschneidung</th><th></th></tr>
         ${d.antraege
           .map(
             (a) => `<tr>
@@ -467,7 +467,9 @@ async function uebersicht(main) {
             <td>${datumDE(a.von)}${a.bis !== a.von ? ` – ${datumDE(a.bis)}` : ""}${a.halbtag ? " (halber Tag)" : ""}</td>
             <td class="zahl">${String(a.arbeitstage).replace(".", ",")}</td>
             <td>${esc(a.kommentar)}</td>
-            <td>${a.ueberschneidungen.length ? `<span class="pille warn">${esc(a.ueberschneidungen.join(", "))}</span>` : `<span class="leise">keine</span>`}</td>
+            <td>${a.vertretungName ? esc(a.vertretungName) : `<span class="leise">–</span>`}</td>
+            <td>${a.ueberschneidungen.length ? `<span class="pille warn">${esc(a.ueberschneidungen.join(", "))}</span>` : `<span class="leise">keine</span>`}
+              ${a.unterbesetzt.length ? `<div class="pille rot" title="${esc(a.unterbesetzt.map((t) => `${datumDE(t.datum)}: ${t.geplant} von ${t.min}`).join("\n"))}">unterbesetzt an ${a.unterbesetzt.length} Tag${a.unterbesetzt.length === 1 ? "" : "en"} (z.B. ${datumDE(a.unterbesetzt[0].datum)}: ${a.unterbesetzt[0].geplant} von ${a.unterbesetzt[0].min})</div>` : ""}</td>
             <td style="white-space:nowrap"><button class="klein primaer" data-genehmigen="${a.id}">Genehmigen</button> <button class="klein" data-ablehnen="${a.id}">Ablehnen</button></td>
           </tr>`
           )
@@ -505,14 +507,14 @@ async function uebersicht(main) {
         : `<div class="leer">Keine.</div>`
     }
 
-    <h2>Hinweise der letzten 14 Tage</h2>
+    <h2>Hinweise (letzte 14 Tage und Besetzung der nächsten 4 Wochen)</h2>
     ${
       d.warnungen.length
         ? `<div class="tabelle"><table><tr><th>Datum</th><th>Mitarbeiter</th><th>Hinweis</th><th></th></tr>
         ${d.warnungen
           .map(
             (w) => `<tr><td>${datumDE(w.datum)}</td><td>${esc(w.name)}</td><td><span class="pille warn">${esc(w.text)}</span></td>
-            <td><a href="#/zeiten/${w.mitarbeiter}/${w.datum.substring(0, 7)}">ansehen</a></td></tr>`
+            <td>${w.mitarbeiter ? `<a href="#/zeiten/${w.mitarbeiter}/${w.datum.substring(0, 7)}">ansehen</a>` : `<a href="#/abwesenheiten/${w.datum.substring(0, 7)}">Kalender</a>`}</td></tr>`
           )
           .join("")}</table></div>`
         : `<div class="leer">Alles in Ordnung.</div>`
@@ -806,7 +808,14 @@ async function abwesenheiten(main, [monat]) {
   const tageImMonat = new Date(y, m, 0).getDate();
   const von = `${monat}-01`;
   const bis = `${monat}-${pad(tageImMonat)}`;
-  const [liste, team, ft] = await Promise.all([mitarbeiterListe(), api.get(`/api/zeit/team?von=${von}&bis=${bis}`), api.get(`/api/zeit/feiertage?jahr=${y}`)]);
+  const [liste, team, ft, bes] = await Promise.all([
+    mitarbeiterListe(),
+    api.get(`/api/zeit/team?von=${von}&bis=${bis}`),
+    api.get(`/api/zeit/feiertage?jahr=${y}`),
+    api.get(`/api/zeit/besetzung?von=${von}&bis=${bis}`),
+  ]);
+  const besetzung = Object.fromEntries(bes.tage.map((t) => [t.datum, t]));
+  const mitMindest = bes.tage.some((t) => t.min > 0);
   const aktive = liste.filter((p) => p.aktiv);
   const feiertage = Object.fromEntries(ft.feiertage.map((f) => [f.datum, f.name]));
   const tage = Array.from({ length: tageImMonat }, (_, i) => `${monat}-${pad(i + 1)}`);
@@ -838,16 +847,24 @@ async function abwesenheiten(main, [monat]) {
             .join("")}</tr>`
         )
         .join("")}
+      <tr class="besetzung"><td class="name">Besetzung${mitMindest ? " / mind." : ""}</td>${tage
+        .map((d) => {
+          const t = besetzung[d] || { geplant: 0, min: 0 };
+          if (!t.geplant && !t.min) return `<td></td>`;
+          return `<td class="${t.unter ? "unter" : ""}" title="${t.geplant} eingeplant${t.min ? `, mindestens ${t.min}` : ""}${t.abwesend && t.abwesend.length ? `\nabwesend: ${esc(t.abwesend.join(", "))}` : ""}">${t.geplant}${t.min ? `<small>/${t.min}</small>` : ""}</td>`;
+        })
+        .join("")}</tr>
     </table></div>
+    ${mitMindest ? "" : `<p class="leise">Tipp: Unter Einstellungen eine Mindestbesetzung je Wochentag festlegen, dann werden zu dünn besetzte Tage rot markiert.</p>`}
     <p class="leise">Auf einen leeren Tag klicken, um eine Abwesenheit einzutragen; auf einen farbigen Balken, um sie zu bearbeiten.</p>
     <h2>Einträge im ${monatName(monat)}</h2>
     ${
       team.abwesenheiten.length
-        ? `<div class="tabelle"><table><tr><th>Mitarbeiter</th><th>Art</th><th>Zeitraum</th><th>Status</th><th></th></tr>
+        ? `<div class="tabelle"><table><tr><th>Mitarbeiter</th><th>Art</th><th>Zeitraum</th><th>Vertretung</th><th>Status</th><th></th></tr>
       ${team.abwesenheiten
         .map(
           (a) => `<tr><td>${esc(a.name)}</td><td><span class="pille ${a.art}">${esc(ARTEN[a.art])}</span></td><td>${datumDE(a.von)}${a.bis !== a.von ? ` – ${datumDE(a.bis)}` : ""}${a.halbtag ? " (½)" : ""}</td>
-        <td><span class="pille ${a.status}">${esc(a.status)}</span></td><td><button class="klein" data-bearbeiten="${a.id}">Bearbeiten</button></td></tr>`
+        <td>${esc(a.vertretung) || `<span class="leise">–</span>`}</td><td><span class="pille ${a.status}">${esc(a.status)}</span></td><td><button class="klein" data-bearbeiten="${a.id}">Bearbeiten</button></td></tr>`
         )
         .join("")}</table></div>`
         : `<div class="leer">Keine Abwesenheiten in diesem Monat.</div>`
@@ -891,16 +908,17 @@ async function abwesenheitDialog(a) {
         <label class="feld">Status<select name="status">${["genehmigt", "beantragt", "abgelehnt"].map((s) => `<option ${s === (a.status || "genehmigt") ? "selected" : ""}>${s}</option>`).join("")}</select></label>
       </div>
       <label class="haken"><input type="checkbox" name="halbtag" ${a.halbtag ? "checked" : ""} /> halber Tag</label>
+      <label class="feld">Vertretung (optional)<select name="vertretung">${maOptionen(liste, a.vertretung, "keine")}</select></label>
       <label class="feld">Kommentar<input name="kommentar" value="${esc(a.kommentar)}" /></label>
       ${a.art === "krank" || neu ? `<p class="leise">Bei Krankheit nur Zeitraum eintragen, keine Diagnose. Urlaubstage, die in eine Krankheit fallen: Urlaub kürzen und Krankheit eintragen.</p>` : ""}
       <div class="leise" id="tage-info"></div>
       ${neu ? "" : `<div style="margin-top:10px"><button type="button" class="gefahr" id="loeschen">Eintrag löschen</button></div>`}`,
     onSpeichern: async (f) => {
       const w = formWerte(f);
-      const daten = { art: w.art, von: w.von, bis: w.bis || w.von, halbtag: w.halbtag, status: w.status, kommentar: w.kommentar };
+      const daten = { art: w.art, von: w.von, bis: w.bis || w.von, halbtag: w.halbtag, status: w.status, kommentar: w.kommentar, vertretung: w.vertretung || "" };
       if (neu) {
         const ziele = w.mitarbeiter === "*" ? liste.map((m) => m.id) : [w.mitarbeiter];
-        for (const id of ziele) await api.post("/api/collections/abwesenheiten/records", { ...daten, mitarbeiter: id });
+        for (const id of ziele) await api.post("/api/collections/abwesenheiten/records", { ...daten, mitarbeiter: id, vertretung: id === daten.vertretung ? "" : daten.vertretung });
       } else {
         await api.patch(`/api/collections/abwesenheiten/records/${a.id}`, daten);
       }
@@ -1266,6 +1284,11 @@ async function einstellungen(main) {
         <label class="knopf" style="cursor:pointer">Logo hochladen<input type="file" id="logo-datei" accept="image/png,image/jpeg,image/webp" hidden /></label>
         ${e.logo ? `<button type="button" class="gefahr" id="logo-weg">Logo entfernen</button>` : ""}
       </div>
+      <h3>Mindestbesetzung</h3>
+      <p class="leise">So viele Personen sollen mindestens da sein. Bei Urlaubsanträgen und im Kalender erscheint eine Warnung, wenn es weniger wären (0 = keine Prüfung).</p>
+      <div class="zeile" style="margin-bottom:14px">${["mo", "di", "mi", "do", "fr", "sa", "so"]
+        .map((t, i) => `<label class="feld" style="width:64px">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}<input name="mb_${t}" type="number" min="0" max="50" value="${esc((e.mindestbesetzung || {})[t] || 0)}" /></label>`)
+        .join("")}</div>
       <h3>Zusätzliche freie Tage der Praxis</h3>
       <p class="leise">Gelten jedes Jahr (Format TT.MM.) oder einmalig (TT.MM.JJJJ). Anteil 1 = ganzer Tag frei, 0,5 = halber Tag.</p>
       <div id="freie">${freie.map((f) => freierTagZeile(f)).join("")}</div>
@@ -1339,6 +1362,7 @@ async function einstellungen(main) {
         manuell_nur_im_praxisnetz: w.manuell_nur_im_praxisnetz,
         offline_max_tage: Number(w.offline_max_tage) || 0,
         erinnerung_minuten: Number(w.erinnerung_minuten) || 0,
+        mindestbesetzung: Object.fromEntries(["mo", "di", "mi", "do", "fr", "sa", "so"].map((t) => [t, Number(w["mb_" + t]) || 0])),
         freie_tage: freieTage,
       });
       praxisname = w.praxisname;

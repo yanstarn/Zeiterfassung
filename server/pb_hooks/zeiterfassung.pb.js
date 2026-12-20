@@ -327,6 +327,7 @@ routerAdd(
           halbtag: a.halbtag,
           status: a.status,
           art: admin || eigene ? a.art : "abwesend",
+          vertretung: a.vertretung ? namen[a.vertretung] || "" : "",
         };
       });
     return e.json(200, { von: von, bis: bis, abwesenheiten: liste });
@@ -438,7 +439,16 @@ routerAdd(
       .alle("abwesenheiten", "status = 'beantragt'", "von")
       .map(d.abwesenheitPlain)
       .map((a) => Object.assign(a, { name: namen[a.mitarbeiter] || "?" }));
+    const team = d.teamFuerBesetzung();
+    const alleNamen = {};
+    team.forEach((p) => (alleNamen[p.id] = p.name));
     antraege.forEach((a) => {
+      a.vertretungName = a.vertretung ? alleNamen[a.vertretung] || "?" : "";
+      // Tage, an denen bei Genehmigung zu wenige Leute da wären
+      a.unterbesetzt = z
+        .besetzungsPlan(a.von, a.bis, team, einst, a)
+        .filter((t) => t.unter)
+        .map((t) => ({ datum: t.datum, geplant: t.geplant, min: t.min }));
       const daten = d.mitarbeiterDaten(a.mitarbeiter, jetzt);
       a.arbeitstage = z.arbeitstage(a.von, a.bis, daten.mitarbeiter, daten.modelle, einst, a.halbtag);
       a.ueberschneidungen = d
@@ -449,6 +459,18 @@ routerAdd(
         })
         .map((r) => namen[r.getString("mitarbeiter")] || "?");
     });
+    // Unterbesetzung in den nächsten 4 Wochen (nur genehmigte Abwesenheiten)
+    z.besetzungsPlan(heute, z.plusTage(heute, 27), team, einst)
+      .filter((t) => t.unter)
+      .forEach((t) =>
+        warnungen.push({
+          mitarbeiter: "",
+          name: "Team",
+          datum: t.datum,
+          hinweis: "unterbesetzt",
+          text: "Unterbesetzt: " + t.geplant + " von mindestens " + t.min + " da" + (t.abwesend.length ? " (abwesend: " + t.abwesend.join(", ") + ")" : ""),
+        })
+      );
     const korrekturen = d.alle("korrekturantraege", "status = 'beantragt'", "datum").map((r) => ({
       id: r.id,
       mitarbeiter: r.getString("mitarbeiter"),
@@ -614,6 +636,43 @@ routerAdd(
     $app.save(rec);
     d.protokolliere(e.hasSuperuserAuth() ? "" : e.auth.id, "monat_abgeschlossen", "monatsabschluesse", rec.id, null, { monat: monat }, "");
     return e.json(200, { id: rec.id, monat: monat, zeilen: werte });
+  },
+  $apis.requireAuth("users", "_superusers")
+);
+
+// ===========================================================================
+// Besetzung und Kollegenliste (Urlaubsvertretung)
+// ===========================================================================
+
+/** GET /api/zeit/besetzung?von=&bis= (Admin): eingeplante Personen je Tag und Mindestbesetzung */
+routerAdd(
+  "GET",
+  "/api/zeit/besetzung",
+  (e) => {
+    const d = require(`${__hooks}/lib/daten.js`);
+    d.mussAdmin(e);
+    const von = d.query(e, "von");
+    const bis = d.query(e, "bis");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(von) || !/^\d{4}-\d{2}-\d{2}$/.test(bis) || bis < von) throw new BadRequestError("von/bis im Format JJJJ-MM-TT angeben.");
+    if (d.z.plusTage(von, 92) < bis) throw new BadRequestError("Höchstens 3 Monate auf einmal.");
+    return e.json(200, { tage: d.z.besetzungsPlan(von, bis, d.teamFuerBesetzung(), d.einstellungen()) });
+  },
+  $apis.requireAuth("users", "_superusers")
+);
+
+/** GET /api/zeit/kollegen: Namen der aktiven Kollegen (für die Auswahl der Urlaubsvertretung) */
+routerAdd(
+  "GET",
+  "/api/zeit/kollegen",
+  (e) => {
+    const d = require(`${__hooks}/lib/daten.js`);
+    d.keinTerminal(e);
+    return e.json(200, {
+      kollegen: d
+        .aktiveMitarbeiter()
+        .filter((m) => m.id !== e.auth.id)
+        .map((m) => ({ id: m.id, name: m.name || m.email })),
+    });
   },
   $apis.requireAuth("users", "_superusers")
 );
@@ -828,6 +887,9 @@ onRecordCreateRequest((e) => {
     e.record.set("bis", e.record.getString("von"));
   }
   if (!von || von > bis) throw new BadRequestError("Das Enddatum liegt vor dem Startdatum.");
+  if (e.record.getString("vertretung") && e.record.getString("vertretung") === e.record.getString("mitarbeiter")) {
+    throw new BadRequestError("Die Vertretung muss eine andere Person sein.");
+  }
   if (e.record.getBool("halbtag") && von !== bis) throw new BadRequestError("Halbe Tage nur für einen einzelnen Tag.");
   d.pruefeMonatOffen(von);
   d.pruefeMonatOffen(bis);

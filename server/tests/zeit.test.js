@@ -276,3 +276,20 @@ test("Anzeigehelfer", () => {
   assert.equal(z.dezimalStunden(450), "7,50");
   assert.equal(z.csvFeld('a;"b"'), '"a;""b"""');
 });
+
+test("Mindestbesetzung: Abwesenheiten und Anträge senken die Besetzung", () => {
+  const p = (id, abw) => ({ id, name: id, mitarbeiter: ma, modelle: [modell], abwesenheiten: abw || [] });
+  const leute = [
+    p("A", [{ von: "2027-06-07", bis: "2027-06-11", status: "genehmigt", art: "urlaub" }]),
+    p("B"),
+    p("C", [{ von: "2027-06-08", bis: "2027-06-08", status: "beantragt", art: "urlaub" }]),
+  ];
+  const e = Object.assign({}, einst, { mindestbesetzung: { mo: 2, di: 2, mi: 1, do: 2, fr: 0 } });
+  const tage = z.besetzungsPlan("2027-06-07", "2027-06-11", leute, e);
+  assert.deepEqual(tage.map((t) => t.geplant), [2, 2, 2, 2, 0]); // Freitag hat niemand Soll
+  assert.ok(!tage.some((t) => t.unter), "beantragt zählt noch nicht");
+  const mitAntrag = z.besetzungsPlan("2027-06-07", "2027-06-11", leute, e, { mitarbeiter: "C", von: "2027-06-08", bis: "2027-06-08" });
+  assert.equal(mitAntrag[1].geplant, 1);
+  assert.equal(mitAntrag[1].unter, true);
+  assert.deepEqual(mitAntrag[1].abwesend, ["A", "C"]);
+});

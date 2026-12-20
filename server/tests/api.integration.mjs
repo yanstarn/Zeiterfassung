@@ -175,7 +175,7 @@ log(`Status: ${status.heute.status}, Saldo gesamt ${status.saldoGesamt} min, Res
 
 // Abwesenheiten
 const urlaub = ok(
-  await api("POST", "/api/collections/abwesenheiten/records", anna, { art: "urlaub", von: UV, bis: UB, status: "genehmigt", mitarbeiter: adminUser.id }),
+  await api("POST", "/api/collections/abwesenheiten/records", anna, { art: "urlaub", von: UV, bis: UB, status: "genehmigt", mitarbeiter: adminUser.id, vertretung: adminUser.id }),
   "urlaub"
 );
 assert.equal(urlaub.status, "beantragt", "Status wird erzwungen");
@@ -188,8 +188,18 @@ const tage = ok(await api("GET", `/api/zeit/arbeitstage?von=${UV}&bis=${UB}`, an
 assert.equal(tage.tage, 5);
 log("Urlaubsantrag (beantragt), Krankmeldung (sofort gültig)");
 
+// Mindestbesetzung: Anna ist die Einzige mit Soll, ihr Urlaub würde die Praxis unterbesetzen
+ok(await api("PATCH", `/api/collections/einstellungen/records/${einst.id}`, admin, { mindestbesetzung: { mo: 1, di: 1, mi: 1, do: 1, fr: 1, sa: 0, so: 0 } }), "mindestbesetzung");
+const kollegen = ok(await api("GET", "/api/zeit/kollegen", anna), "kollegen").kollegen;
+assert.ok(kollegen.some((k) => k.id === adminUser.id) && !kollegen.some((k) => k.id === ma.id));
+r = await api("GET", `/api/zeit/besetzung?von=${UV}&bis=${UB}`, anna);
+assert.equal(r.status, 403);
+const bes = ok(await api("GET", `/api/zeit/besetzung?von=${UV}&bis=${UB}`, admin), "besetzung");
+assert.ok(bes.tage.every((t) => !t.unter), "beantragter Urlaub zählt noch nicht");
 const ueb = ok(await api("GET", "/api/zeit/uebersicht", admin), "uebersicht");
 assert.equal(ueb.antraege.length, 1);
+assert.equal(ueb.antraege[0].unterbesetzt.length, 5, "bei Genehmigung 5 Tage unterbesetzt");
+assert.ok(ueb.antraege[0].vertretungName, "Vertretung wird angezeigt");
 assert.equal(ueb.antraege[0].arbeitstage, 5);
 const annaZeile = ueb.personen.find((p) => p.id === ma.id);
 assert.equal(annaZeile.status, "da");

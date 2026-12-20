@@ -133,6 +133,7 @@ function abwesenheitPlain(r) {
     halbtag: r.getBool("halbtag"),
     status: r.getString("status"),
     kommentar: r.getString("kommentar"),
+    vertretung: r.getString("vertretung"),
   };
 }
 
@@ -170,6 +171,13 @@ function mitarbeiterDaten(maId, jetztMs) {
 function aktiveMitarbeiter() {
   // Das Empfangs-Tablet ist ein Zugang, aber kein Mitarbeiter
   return alle("users", "aktiv = true && rolle != 'terminal'", "name").map(maPlain);
+}
+
+/** Alle aktiven Mitarbeiter mit Modellen und Abwesenheiten (für die Besetzungsplanung). */
+function teamFuerBesetzung() {
+  return aktiveMitarbeiter().map(function (m) {
+    return { id: m.id, name: m.name || m.email, mitarbeiter: m, modelle: modelle(m.id), abwesenheiten: abwesenheiten(m.id) };
+  });
 }
 
 function heute() {
@@ -273,6 +281,7 @@ module.exports = {
   urlaubskorrekturen: urlaubskorrekturen,
   mitarbeiterDaten: mitarbeiterDaten,
   aktiveMitarbeiter: aktiveMitarbeiter,
+  teamFuerBesetzung: teamFuerBesetzung,
   heute: heute,
   monatGrenzen: monatGrenzen,
   pruefeMonatOffen: pruefeMonatOffen,

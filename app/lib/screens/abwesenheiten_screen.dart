@@ -215,6 +215,8 @@ class _AntragSheetState extends State<_AntragSheet> {
   final _kommentar = TextEditingController();
   double? _tage;
   String? _fehler;
+  List<Map<String, dynamic>> _kollegen = [];
+  String? _vertretung;
   bool _laeuft = false;
 
   @override
@@ -224,6 +226,11 @@ class _AntragSheetState extends State<_AntragSheet> {
     final h = DateTime(heute.year, heute.month, heute.day);
     _zeitraum = DateTimeRange(start: h, end: h);
     _tageBerechnen();
+    if (widget.modus != 'krank') {
+      widget.api.kollegen().then((k) {
+        if (mounted) setState(() => _kollegen = k);
+      }).catchError((_) {});
+    }
   }
 
   bool get _einTag => _zeitraum.start == _zeitraum.end;
@@ -265,6 +272,7 @@ class _AntragSheetState extends State<_AntragSheet> {
         bis: isoDatum(_zeitraum.end),
         halbtag: _halbtag && _einTag,
         kommentar: _kommentar.text.trim(),
+        vertretung: _vertretung,
       );
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
@@ -326,6 +334,18 @@ class _AntragSheetState extends State<_AntragSheet> {
                 style: t.textTheme.bodySmall,
               ),
             ),
+          if (!krank && _kollegen.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: _vertretung,
+              decoration: const InputDecoration(labelText: 'Vertretung (optional)', border: OutlineInputBorder()),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('keine')),
+                for (final k in _kollegen) DropdownMenuItem<String?>(value: k['id'] as String, child: Text(k['name'] as String)),
+              ],
+              onChanged: (v) => setState(() => _vertretung = v),
+            ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _kommentar,

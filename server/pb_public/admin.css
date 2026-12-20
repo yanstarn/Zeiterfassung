@@ -331,6 +331,11 @@ tfoot td {
   background: #e6f4f8;
   color: #00708a;
 }
+.pille.rot {
+  background: var(--rot-hell);
+  color: var(--rot);
+  margin-top: 4px;
+}
 .pille.warn {
   background: var(--warn-hell);
   color: var(--warn);
@@ -384,6 +389,18 @@ tfoot td {
   background: #fff;
   z-index: 1;
   white-space: nowrap;
+}
+.kalender tr.besetzung td {
+  border-top: 2px solid var(--linie);
+  font-weight: 600;
+  color: var(--leise);
+}
+.kalender tr.besetzung td small {
+  font-weight: 400;
+}
+.kalender tr.besetzung td.unter {
+  background: var(--rot-hell);
+  color: var(--rot);
 }
 .kalender td.we {
   background: #f4f5f2;
