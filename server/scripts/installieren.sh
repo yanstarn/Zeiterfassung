@@ -44,8 +44,8 @@ fi
 echo "-- Kopiere Programmdateien …"
 rm -rf "${ZIEL}/pb_hooks" "${ZIEL}/pb_migrations" "${ZIEL}/pb_public"
 cp -R "${REPO}/server/pb_hooks" "${REPO}/server/pb_migrations" "${REPO}/server/pb_public" "${ZIEL}/"
-cp "${REPO}/server/scripts/sicherung.sh" "${ZIEL}/sicherung.sh"
-chmod +x "${ZIEL}/sicherung.sh"
+cp "${REPO}/server/scripts/sicherung.sh" "${REPO}/server/scripts/sicherung-einrichten.sh" "${ZIEL}/"
+chmod +x "${ZIEL}/sicherung.sh" "${ZIEL}/sicherung-einrichten.sh"
 
 echo "-- Richte Datenbank ein …"
 "${ZIEL}/pocketbase" migrate up --dir="${ZIEL}/pb_data" --migrationsDir="${ZIEL}/pb_migrations" >/dev/null

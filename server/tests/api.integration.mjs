@@ -293,6 +293,17 @@ const tomB = ok(await api("GET", `/api/collections/buchungen/records?filter=${en
 assert.equal(tomB.items[0].quelle, "terminal");
 log("Empfangs-Tablet: Anwesenheit, PIN-Stempeln, Tablet-Zugang eingeschränkt");
 
+// Datensicherung: Status nur für Admins, Testmail ohne Adresse/SMTP mit verständlichem Fehler
+const sich = ok(await api("GET", "/api/zeit/sicherung", admin), "sicherung");
+assert.equal(typeof sich.ok, "boolean");
+assert.ok(Array.isArray(sich.probleme));
+r = await api("GET", "/api/zeit/sicherung", anna);
+assert.equal(r.status, 403);
+r = await api("POST", "/api/zeit/sicherung/testmail", admin, {});
+assert.equal(r.status, 400);
+assert.ok(r.data.message);
+log("Datensicherung: Status und Testmail-Prüfung");
+
 // Deaktivierte Mitarbeiter können sich nicht anmelden
 ok(await api("PATCH", `/api/collections/users/records/${ma.id}`, admin, { aktiv: false }), "deaktivieren");
 r = await api("POST", "/api/collections/users/auth-with-password", null, { identity: "anna@praxis.test", password: "Anna12345!" });

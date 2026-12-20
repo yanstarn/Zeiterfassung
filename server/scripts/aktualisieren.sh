@@ -20,8 +20,8 @@ sqlite3 "${ZIEL}/pb_data/data.db" ".backup '${ZIEL}/vor-update/data_${STAMP}.db'
 echo "-- Kopiere neue Programmdateien …"
 rm -rf "${ZIEL}/pb_hooks" "${ZIEL}/pb_migrations" "${ZIEL}/pb_public"
 cp -R "${REPO}/server/pb_hooks" "${REPO}/server/pb_migrations" "${REPO}/server/pb_public" "${ZIEL}/"
-cp "${REPO}/server/scripts/sicherung.sh" "${ZIEL}/sicherung.sh"
-chmod +x "${ZIEL}/sicherung.sh"
+cp "${REPO}/server/scripts/sicherung.sh" "${REPO}/server/scripts/sicherung-einrichten.sh" "${ZIEL}/"
+chmod +x "${ZIEL}/sicherung.sh" "${ZIEL}/sicherung-einrichten.sh"
 
 echo "-- Starte den Server neu (Datenbank-Änderungen werden dabei automatisch eingespielt) …"
 sudo launchctl kickstart -k "system/${DIENST}"

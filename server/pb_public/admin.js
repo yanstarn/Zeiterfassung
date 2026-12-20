@@ -1316,7 +1316,12 @@ function zufallsCode() {
 
 async function einstellungen(main) {
   const jahr = new Date().getFullYear();
-  const [liste, tags, ft] = await Promise.all([api.liste("einstellungen"), api.liste("nfc_tags", { sort: "created" }), api.get(`/api/zeit/feiertage?jahr=${jahr}`)]);
+  const [liste, tags, ft, sich] = await Promise.all([
+    api.liste("einstellungen"),
+    api.liste("nfc_tags", { sort: "created" }),
+    api.get(`/api/zeit/feiertage?jahr=${jahr}`),
+    api.get("/api/zeit/sicherung").catch(() => null),
+  ]);
   const e = liste[0] || {};
   const freie = Array.isArray(e.freie_tage) ? e.freie_tage : [];
   main.innerHTML = `
@@ -1364,6 +1369,27 @@ async function einstellungen(main) {
       <p class="leise">Gelten jedes Jahr (Format TT.MM.) oder einmalig (TT.MM.JJJJ). Anteil 1 = ganzer Tag frei, 0,5 = halber Tag.</p>
       <div id="freie">${freie.map((f) => freierTagZeile(f)).join("")}</div>
       <button type="button" class="klein" id="frei-neu">+ freien Tag hinzufügen</button>
+      <h3>Datensicherung</h3>
+      ${
+        sich
+          ? `<div class="${sich.ok ? "hinweisbox ok" : "hinweisbox"}" style="margin-bottom:10px">
+          ${sich.ok ? "Alles in Ordnung." : sich.probleme.map((p) => esc(p)).join("<br />")}<br />
+          <span class="leise">Automatische Sicherung auf dem Mac mini (nachts gegen 2–3 Uhr): ${sich.pb ? zeitLokal(sich.pb.zeit) : "noch keine"} ·
+          Zweite Kopie (USB/NAS, täglich 02:30): ${sich.zweite ? `${sich.zweite.ok ? "erfolgreich" : "fehlgeschlagen"} am ${zeitLokal(sich.zweite.zeit)}` : "nicht eingerichtet"}</span></div>`
+          : ""
+      }
+      <div class="formular-raster">
+        <label class="feld">E-Mail für die Statusmail<input name="backup_mail" type="email" value="${esc(e.backup_mail)}" placeholder="praxis@example.de" /></label>
+        <label class="feld">Statusmail senden (morgens gegen 6:30)<select name="backup_mail_modus">${[
+          ["fehler", "nur bei Problemen"],
+          ["taeglich", "jeden Tag"],
+          ["aus", "nie"],
+        ]
+          .map(([k, t]) => `<option value="${k}" ${(e.backup_mail_modus || "fehler") === k ? "selected" : ""}>${t}</option>`)
+          .join("")}</select></label>
+      </div>
+      <div class="zeile" style="margin-bottom:6px"><button type="button" id="testmail">Testmail senden</button>
+        <span class="leise">${sich && !sich.smtp ? "Zuerst den Mailversand einrichten: Server-Verwaltung (/_/) → Settings → Mail settings (siehe Anleitung)." : ""}</span></div>
       <div style="margin-top:16px"><button class="primaer" type="submit">Einstellungen speichern</button></div>
     </form>
 
@@ -1395,6 +1421,16 @@ async function einstellungen(main) {
       await api.hochladen(`/api/collections/einstellungen/records/${e.id}`, fd);
       melde("Logo gespeichert. Die App zeigt es beim nächsten Öffnen.");
       router();
+    } catch (err) {
+      melde(err.message, true);
+    }
+  };
+  $("#testmail").onclick = async () => {
+    try {
+      const w = formWerte($("#einst"));
+      if (w.backup_mail.trim() !== (e.backup_mail || "")) await api.patch(`/api/collections/einstellungen/records/${e.id}`, { backup_mail: w.backup_mail.trim() });
+      await api.post("/api/zeit/sicherung/testmail", {});
+      melde("Testmail gesendet. Bitte Posteingang prüfen.");
     } catch (err) {
       melde(err.message, true);
     }
@@ -1433,6 +1469,8 @@ async function einstellungen(main) {
         manuell_nur_im_praxisnetz: w.manuell_nur_im_praxisnetz,
         offline_max_tage: Number(w.offline_max_tage) || 0,
         erinnerung_minuten: Number(w.erinnerung_minuten) || 0,
+        backup_mail: w.backup_mail.trim(),
+        backup_mail_modus: w.backup_mail_modus,
         datev_beraternummer: w.datev_beraternummer.trim(),
         datev_mandantennummer: w.datev_mandantennummer.trim(),
         datev_lohnarten: Object.fromEntries(DATEV_WERTE.map(([k, , bs]) => [k, { la: String(w["la_" + k] || "").trim(), bs: Number(w["bs_" + k]) || bs }])),

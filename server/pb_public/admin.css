@@ -493,6 +493,11 @@ tfoot td {
   margin-bottom: 10px;
   font-size: 14px;
 }
+.hinweisbox.ok {
+  background: var(--akzent-hell);
+  border-color: #bcdccf;
+  color: var(--text);
+}
 .hinweisbox {
   background: var(--warn-hell);
   color: #6b3c08;

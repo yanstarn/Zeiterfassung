@@ -53,6 +53,11 @@ migrate(
       kind_krank: { la: "", bs: 10 },
     });
     app.save(rec);
+
+    // PocketBase-Zeitpläne laufen in UTC: 01:00 UTC = 02:00 Uhr Winterzeit / 03:00 Uhr Sommerzeit
+    const settings = app.settings();
+    settings.backups.cron = "0 1 * * *";
+    app.save(settings);
   },
   (app) => {
     const b = app.findCollectionByNameOrId("buchungen");

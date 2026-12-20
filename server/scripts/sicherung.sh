@@ -14,10 +14,34 @@ ZIEL_ORDNER="${1:-}"
 QUELLE="${QUELLE:-/Users/Shared/Zeiterfassung/pb_data/data.db}"
 PASSWORT_DATEI="${PASSWORT_DATEI:-$HOME/.zeiterfassung-sicherung}"
 BEHALTEN_TAGE="${BEHALTEN_TAGE:-90}"
+# Ergebnis für die Statusmail der Zeiterfassung
+STATUS_DATEI="${STATUS_DATEI:-/Users/Shared/Zeiterfassung/sicherung-status.json}"
+
+status_schreiben() {
+  # $1 = true/false, $2 = Datei oder Fehlertext
+  local zeit
+  zeit="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  local text="${2//\"/\'}"
+  if [[ "$1" == "true" ]]; then
+    printf '{"ok":true,"zeit":"%s","datei":"%s"}\n' "${zeit}" "${text}" >"${STATUS_DATEI}" 2>/dev/null || true
+  else
+    printf '{"ok":false,"zeit":"%s","fehler":"%s"}\n' "${zeit}" "${text}" >"${STATUS_DATEI}" 2>/dev/null || true
+  fi
+}
+fehler() {
+  echo "$1" >&2
+  status_schreiben false "$1"
+  exit 1
+}
+trap 'status_schreiben false "Sicherung abgebrochen (Zeile ${LINENO})"' ERR
 
 if [[ -z "${ZIEL_ORDNER}" ]]; then
-  echo "Bitte Zielordner angeben, z.B.: $0 /Volumes/Backup/Zeiterfassung" >&2
-  exit 1
+  fehler "Bitte Zielordner angeben, z.B.: $0 /Volumes/Backup/Zeiterfassung"
+fi
+# Externe Platte nicht angeschlossen? Dann nicht versehentlich auf die interne Platte schreiben.
+if [[ "${ZIEL_ORDNER}" == /Volumes/* ]]; then
+  VOLUME="/Volumes/$(echo "${ZIEL_ORDNER}" | cut -d/ -f3)"
+  [[ -d "${VOLUME}" ]] || fehler "Die Sicherungsplatte ${VOLUME} ist nicht angeschlossen."
 fi
 if [[ ! -f "${PASSWORT_DATEI}" ]]; then
   echo "Lege Passwortdatei ${PASSWORT_DATEI} an …"
@@ -39,4 +63,5 @@ openssl enc -aes-256-cbc -pbkdf2 -salt -in "${TMP}/data.db" -out "${ZIEL_ORDNER}
 # Alte Sicherungen aufräumen (die Daten selbst bleiben in der Datenbank dauerhaft erhalten)
 find "${ZIEL_ORDNER}" -name 'zeiterfassung_*.db.enc' -mtime "+${BEHALTEN_TAGE}" -delete
 
+status_schreiben true "${ZIEL_ORDNER}/zeiterfassung_${STAMP}.db.enc"
 echo "Sicherung gespeichert: ${ZIEL_ORDNER}/zeiterfassung_${STAMP}.db.enc"

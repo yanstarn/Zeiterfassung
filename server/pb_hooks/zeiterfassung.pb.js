@@ -1045,3 +1045,50 @@ onRecordDeleteRequest((e) => {
   e.next();
   d.protokolliere(e.hasSuperuserAuth() ? "" : e.auth.id, "gelöscht", e.collection.name, e.record.id, alt, null, "");
 }, ..._PROTOKOLL_SAMMLUNGEN);
+
+// ===========================================================================
+// Datensicherung: Status und tägliche Statusmail
+// (PocketBase-Zeitpläne laufen in UTC: 05:30 UTC = 06:30 Uhr Winterzeit / 07:30 Uhr Sommerzeit)
+// ===========================================================================
+
+cronAdd("sicherung_statusmail", "30 5 * * *", () => {
+  const d = require(`${__hooks}/lib/daten.js`);
+  const s = require(`${__hooks}/lib/sicherung.js`);
+  try {
+    const r = s.mailSenden(d.einstellungen(), false);
+    if (r.gesendet) $app.logger().info("Statusmail Datensicherung gesendet", "ok", r.ok);
+  } catch (err) {
+    $app.logger().error("Statusmail Datensicherung fehlgeschlagen", "fehler", String(err));
+  }
+});
+
+/** GET /api/zeit/sicherung (Admin): Stand der Sicherungen */
+routerAdd(
+  "GET",
+  "/api/zeit/sicherung",
+  (e) => {
+    const d = require(`${__hooks}/lib/daten.js`);
+    d.mussAdmin(e);
+    return e.json(200, require(`${__hooks}/lib/sicherung.js`).status());
+  },
+  $apis.requireAuth("users", "_superusers")
+);
+
+/** POST /api/zeit/sicherung/testmail (Admin): Statusmail sofort senden */
+routerAdd(
+  "POST",
+  "/api/zeit/sicherung/testmail",
+  (e) => {
+    const d = require(`${__hooks}/lib/daten.js`);
+    d.mussAdmin(e);
+    let r;
+    try {
+      r = require(`${__hooks}/lib/sicherung.js`).mailSenden(d.einstellungen(), true);
+    } catch (err) {
+      throw new BadRequestError("Mail konnte nicht gesendet werden: " + String(err.message || err));
+    }
+    if (!r.gesendet) throw new BadRequestError(r.grund);
+    return e.json(200, r);
+  },
+  $apis.requireAuth("users", "_superusers")
+);
