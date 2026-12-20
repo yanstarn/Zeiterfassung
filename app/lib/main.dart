@@ -7,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'erinnerung.dart';
 import 'nfc.dart';
 import 'screens/abwesenheiten_screen.dart';
 import 'screens/anmelden_screen.dart';
@@ -18,6 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('de_DE');
   final api = await Api.laden();
+  await Erinnerungen.init();
   runApp(ZeiterfassungApp(api: api));
 }
 

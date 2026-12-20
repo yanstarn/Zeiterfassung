@@ -44,6 +44,8 @@ dependencies:
     sdk: flutter
   nfc_manager_ndef: ^1.1.0
   cupertino_ui: ^1.1.8
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:

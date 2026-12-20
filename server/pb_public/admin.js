@@ -336,6 +336,31 @@ const SEITEN = [
 
 let praxisname = "";
 let offeneAntraege = 0;
+let antraegeGeprueft = false;
+
+function zeigeOffeneAntraege() {
+  const nav = $$("nav.seite a")[0];
+  if (nav) nav.innerHTML = `Übersicht${offeneAntraege ? `<span class="zahl">${offeneAntraege}</span>` : ""}`;
+  document.title = (offeneAntraege ? `(${offeneAntraege}) ` : "") + "Zeiterfassung – Verwaltung";
+}
+
+// Alle 2 Minuten nach neuen Anträgen schauen (Zahl im Menü und im Browser-Tab)
+async function antraegePruefen() {
+  if (!api.token) return;
+  try {
+    const [a, k] = await Promise.all([
+      api.get(`/api/collections/abwesenheiten/records?perPage=1&fields=id&filter=${encodeURIComponent("status = 'beantragt'")}`),
+      api.get(`/api/collections/korrekturantraege/records?perPage=1&fields=id&filter=${encodeURIComponent("status = 'beantragt'")}`),
+    ]);
+    const n = a.totalItems + k.totalItems;
+    if (antraegeGeprueft && n > offeneAntraege) melde(n - offeneAntraege === 1 ? "Ein neuer Antrag ist eingegangen." : `${n - offeneAntraege} neue Anträge sind eingegangen.`);
+    offeneAntraege = n;
+    antraegeGeprueft = true;
+    zeigeOffeneAntraege();
+  } catch {
+    /* nächster Versuch in 2 Minuten */
+  }
+}
 
 function rahmen(aktiv) {
   return `
@@ -409,8 +434,7 @@ function seiteAnmeldung(app) {
 async function uebersicht(main) {
   const d = await api.get("/api/zeit/uebersicht");
   offeneAntraege = d.antraege.length + d.korrekturantraege.length;
-  const nav = $$("nav.seite a")[0];
-  if (nav) nav.innerHTML = `Übersicht${offeneAntraege ? `<span class="zahl">${offeneAntraege}</span>` : ""}`;
+  zeigeOffeneAntraege();
 
   const anwesend = d.personen.filter((p) => p.status === "da").length;
   main.innerHTML = `
@@ -1232,6 +1256,7 @@ async function einstellungen(main) {
       <label class="feld">Praxis-Netz (IP-Bereich des WLANs, mehrere mit Komma)<input name="praxisnetze" value="${esc(e.praxisnetze)}" placeholder="192.168.178.0/24" /></label>
       <label class="haken"><input type="checkbox" name="manuell_nur_im_praxisnetz" ${e.manuell_nur_im_praxisnetz ? "checked" : ""} /> Stempeln ohne NFC außerhalb des Praxis-WLANs nur mit Kommentar</label>
       <label class="feld" style="max-width:420px">Offline-Stempeln (z.B. Hausbesuche): Buchungen bis zu so vielen Tagen nachträglich annehmen (0 = aus)<input name="offline_max_tage" type="number" min="0" max="31" value="${esc(e.offline_max_tage ?? 7)}" /></label>
+      <label class="feld" style="max-width:420px">Erinnerung „Noch eingestempelt?“ aufs Handy: so viele Minuten nach dem erwarteten Feierabend (0 = aus)<input name="erinnerung_minuten" type="number" min="0" max="600" value="${esc(e.erinnerung_minuten ?? 60)}" /></label>
       <h3>Praxislogo</h3>
       <p class="leise">Erscheint in der App als großer runder Stempel-Knopf. Am besten ein quadratisches Bild (PNG oder JPG, max. 2 MB) mit dem Logo in der Mitte.</p>
       <div class="zeile" style="margin-bottom:14px">
@@ -1313,6 +1338,7 @@ async function einstellungen(main) {
         praxisnetze: w.praxisnetze,
         manuell_nur_im_praxisnetz: w.manuell_nur_im_praxisnetz,
         offline_max_tage: Number(w.offline_max_tage) || 0,
+        erinnerung_minuten: Number(w.erinnerung_minuten) || 0,
         freie_tage: freieTage,
       });
       praxisname = w.praxisname;
@@ -1405,6 +1431,8 @@ async function start() {
     }
   }
   router();
+  antraegePruefen();
 }
 
+setInterval(antraegePruefen, 120000);
 start();

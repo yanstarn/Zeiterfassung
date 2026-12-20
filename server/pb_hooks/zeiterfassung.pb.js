@@ -202,6 +202,7 @@ routerAdd(
       urlaub: z.urlaubskonto(Number(heute.substring(0, 4)), daten),
       im_praxisnetz: z.ipImNetz(e.remoteIP(), einst.praxisnetze),
       manuell_nur_im_praxisnetz: einst.manuell_nur_im_praxisnetz,
+      erinnerung_minuten: Number(einst.erinnerung_minuten) || 0,
     });
   },
   $apis.requireAuth("users")

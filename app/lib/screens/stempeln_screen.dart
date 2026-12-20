@@ -3,7 +3,10 @@ import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../api.dart';
+import '../erinnerung.dart';
 import '../format.dart';
 import '../nfc.dart';
 import '../offline.dart';
@@ -67,6 +70,7 @@ class StempelnScreenState extends State<StempelnScreen> {
           _verbunden = true;
         });
       }
+      unawaited(_antraegePruefen());
     } on ApiException catch (e) {
       if (e.code == 'abgemeldet') return widget.onAbgemeldet();
       if (!mounted) return;
@@ -76,6 +80,21 @@ class StempelnScreenState extends State<StempelnScreen> {
         _fehler = (e.code == 'offline' && _status != null) ? null : e.message;
       });
     }
+    _erinnerungPlanen();
+  }
+
+  /// Plant die Erinnerung „Noch eingestempelt?“ passend zum aktuellen Stand.
+  void _erinnerungPlanen() {
+    unawaited(Erinnerungen.ausstempelnPlanen(status: _aktuellerStatus, serverStatus: _status, wartend: _offline?.wartend ?? []));
+  }
+
+  /// Meldet, wenn ein Antrag seit dem letzten Öffnen genehmigt oder abgelehnt wurde.
+  Future<void> _antraegePruefen() async {
+    try {
+      final r = await Future.wait([api.meineAbwesenheiten(), api.meineKorrekturen()]);
+      final meldungen = await Erinnerungen.antraegePruefen(await SharedPreferences.getInstance(), r[0], r[1]);
+      if (meldungen.isNotEmpty) _zeigeHinweis(meldungen.join('\n'));
+    } catch (_) {}
   }
 
   /// Status inklusive der noch nicht übertragenen Offline-Buchungen.
@@ -106,6 +125,8 @@ class StempelnScreenState extends State<StempelnScreen> {
         _rueckmeldung = _Rueckmeldung(echteAktion, '${texte[echteAktion]} offline gespeichert', uhr);
       });
     }
+    if (echteAktion == 'kommen') unawaited(Erinnerungen.erlaubnisAnfragen());
+    _erinnerungPlanen();
   }
 
   /// Wird vom NFC-Link (Android-Tag, iPhone-Kurzbefehl) aufgerufen.
@@ -135,6 +156,7 @@ class StempelnScreenState extends State<StempelnScreen> {
       }
       final r = await api.stempeln(aktion: aktion, tag: tag, kommentar: kommentar);
       setState(() => _rueckmeldung = _Rueckmeldung(r['typ'] as String, r['text'] as String, r['uhrzeit'] as String));
+      if (r['typ'] == 'kommen') unawaited(Erinnerungen.erlaubnisAnfragen());
       await laden();
     } on ApiException catch (e) {
       if (e.code == 'abgemeldet') return widget.onAbgemeldet();
