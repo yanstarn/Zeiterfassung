@@ -18,7 +18,13 @@ class ApiException implements Exception {
 
 /// Zugriff auf den PocketBase-Server in der Praxis.
 class Api {
-  Api._(this._prefs);
+  Api._(this._prefs, [http.Client? client]) : _client = client ?? http.Client();
+
+  /// Für Tests: eigener HTTP-Client.
+  static Future<Api> mitClient(http.Client client) async {
+    final api = Api._(await SharedPreferences.getInstance(), client);
+    return api;
+  }
 
   static const _kServer = 'server_url';
   static const _kToken = 'token';
@@ -26,7 +32,7 @@ class Api {
   static const _kGeraet = 'geraet_id';
 
   final SharedPreferences _prefs;
-  final http.Client _client = http.Client();
+  final http.Client _client;
 
   static Future<Api> laden() async {
     final prefs = await SharedPreferences.getInstance();
@@ -156,12 +162,21 @@ class Api {
   // --------------------------------------------------------------- Stempeln
 
   /// aktion: auto | kommen | gehen | pause_start | pause_ende
-  Future<Map<String, dynamic>> stempeln({String aktion = 'auto', String? tag, String? kommentar}) async {
+  /// Bei [offlineZeitpunkt] wurde die Buchung ohne Verbindung erfasst und wird jetzt nachgereicht.
+  Future<Map<String, dynamic>> stempeln({
+    String aktion = 'auto',
+    String? tag,
+    String? kommentar,
+    DateTime? offlineZeitpunkt,
+    String? clientId,
+  }) async {
     final r = await _req('POST', '/api/zeit/stempeln', body: {
       'aktion': aktion,
       'tag': ?tag,
       'geraet_id': geraetId,
       if (kommentar != null && kommentar.isNotEmpty) 'kommentar': kommentar,
+      if (offlineZeitpunkt != null) 'offline_zeitpunkt': offlineZeitpunkt.toUtc().toIso8601String(),
+      'client_id': ?clientId,
     });
     return r as Map<String, dynamic>;
   }

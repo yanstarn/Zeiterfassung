@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../format.dart';
 import '../nfc.dart';
+import '../offline.dart';
 import 'gemeinsam.dart';
 import 'stempel_knopf.dart';
 
@@ -22,32 +24,89 @@ class StempelnScreenState extends State<StempelnScreen> {
   Map<String, dynamic>? _status;
   String? _fehler;
   bool _laeuft = false;
+  bool _verbunden = true;
   _Rueckmeldung? _rueckmeldung;
+  OfflineSpeicher? _offline;
+  Timer? _timer;
 
   Api get api => widget.api;
 
   @override
   void initState() {
     super.initState();
-    laden();
+    OfflineSpeicher.laden().then((o) {
+      _offline = o;
+      if (_status == null && o.letzterStatus != null && mounted) setState(() => _status = o.letzterStatus);
+      laden();
+    });
+    // Offline gespeicherte Buchungen regelmäßig nachsenden, solange die App offen ist
+    _timer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if ((_offline?.wartend.isNotEmpty ?? false)) laden();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   Future<void> laden() async {
+    final o = _offline;
+    if (o != null && o.wartend.isNotEmpty) {
+      final n = await o.senden(api);
+      if (n > 0 && mounted) _zeigeHinweis('$n offline gespeicherte Buchung${n == 1 ? '' : 'en'} übertragen.');
+    }
     try {
       final s = await api.status();
+      await o?.statusMerken(s);
       if (mounted) {
         setState(() {
           _status = s;
           _fehler = null;
+          _verbunden = true;
         });
       }
     } on ApiException catch (e) {
       if (e.code == 'abgemeldet') return widget.onAbgemeldet();
-      if (mounted) setState(() => _fehler = e.message);
+      if (!mounted) return;
+      setState(() {
+        _verbunden = e.code != 'offline';
+        // Ohne Verbindung den zuletzt bekannten Stand zeigen statt einer Fehlermeldung
+        _fehler = (e.code == 'offline' && _status != null) ? null : e.message;
+      });
     }
   }
 
-  String get _aktuellerStatus => (_status?['heute']?['status'] as String?) ?? 'aus';
+  /// Status inklusive der noch nicht übertragenen Offline-Buchungen.
+  String get _aktuellerStatus {
+    // Ein gespeicherter Stand von gestern zählt nicht mehr
+    final vonHeute = (_status?['heute']?['datum'] as String?) == isoDatum(DateTime.now());
+    final server = vonHeute ? ((_status?['heute']?['status'] as String?) ?? 'aus') : 'aus';
+    final wartend = _offline?.wartend ?? [];
+    return statusNach(server, wartend.map((b) => b.aktion));
+  }
+
+  void _zeigeHinweis(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+  }
+
+  /// Ohne Verbindung: Buchung auf dem Handy speichern und später senden.
+  Future<void> _offlineSpeichern({required String aktion, String? tag, String? kommentar}) async {
+    final o = _offline ?? await OfflineSpeicher.laden();
+    _offline = o;
+    final echteAktion = aktion == 'auto' ? autoAktion(_aktuellerStatus) : aktion;
+    final b = await o.hinzufuegen(aktion: echteAktion, tag: tag, kommentar: kommentar);
+    final uhr = '${b.zeitpunkt.hour.toString().padLeft(2, '0')}:${b.zeitpunkt.minute.toString().padLeft(2, '0')}';
+    const texte = {'kommen': 'Kommen', 'gehen': 'Gehen', 'pause_start': 'Pause Start', 'pause_ende': 'Pause Ende'};
+    if (mounted) {
+      setState(() {
+        _verbunden = false;
+        _rueckmeldung = _Rueckmeldung(echteAktion, '${texte[echteAktion]} offline gespeichert', uhr);
+      });
+    }
+  }
 
   /// Wird vom NFC-Link (Android-Tag, iPhone-Kurzbefehl) aufgerufen.
   Future<void> mitTagStempeln(String code) => _stempeln(tag: code);
@@ -65,11 +124,24 @@ class StempelnScreenState extends State<StempelnScreen> {
     if (_laeuft) return;
     setState(() => _laeuft = true);
     try {
+      // Erst ältere Offline-Buchungen senden, damit die Reihenfolge stimmt
+      final o = _offline;
+      if (o != null && o.wartend.isNotEmpty) {
+        await o.senden(api);
+        if (o.wartend.isNotEmpty) {
+          await _offlineSpeichern(aktion: aktion, tag: tag, kommentar: kommentar);
+          return;
+        }
+      }
       final r = await api.stempeln(aktion: aktion, tag: tag, kommentar: kommentar);
       setState(() => _rueckmeldung = _Rueckmeldung(r['typ'] as String, r['text'] as String, r['uhrzeit'] as String));
       await laden();
     } on ApiException catch (e) {
       if (e.code == 'abgemeldet') return widget.onAbgemeldet();
+      if (e.code == 'offline') {
+        await _offlineSpeichern(aktion: aktion, tag: tag, kommentar: kommentar);
+        return;
+      }
       if (e.code == 'kommentar_noetig' && mounted) {
         final k = await textAbfragen(
           context,
@@ -89,10 +161,7 @@ class StempelnScreenState extends State<StempelnScreen> {
     }
   }
 
-  void _zeigeFehler(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
-  }
+  void _zeigeFehler(String text) => _zeigeHinweis(text);
 
   Future<void> _korrekturAntrag() async {
     final ok = await showModalBottomSheet<bool>(
@@ -116,6 +185,7 @@ class StempelnScreenState extends State<StempelnScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             if (_fehler != null) FehlerKarte(text: _fehler!, onNochmal: laden),
+            ..._offlineHinweise(t),
             if (s == null && _fehler == null) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
             if (s != null) ...[
               _statusKarte(t, s),
@@ -143,6 +213,78 @@ class StempelnScreenState extends State<StempelnScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _offlineHinweise(ThemeData t) {
+    final o = _offline;
+    if (o == null) return [];
+    final wartend = o.wartend;
+    final fehler = o.fehlgeschlagen;
+    return [
+      if (wartend.isNotEmpty || !_verbunden)
+        Card(
+          elevation: 0,
+          color: const Color(0xFFE6F4F8),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Icon(Icons.cloud_off, color: Color(0xFF00708A)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      wartend.isEmpty
+                          ? 'Keine Verbindung zum Praxis-Server. Du kannst trotzdem stempeln, die Buchung wird gespeichert und später übertragen.'
+                          : '${wartend.length} Buchung${wartend.length == 1 ? '' : 'en'} offline gespeichert. Sie werden übertragen, sobald das Handy wieder im Praxis-WLAN ist.',
+                      style: const TextStyle(color: Color(0xFF00506A)),
+                    ),
+                  ),
+                ]),
+                if (wartend.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(onPressed: _laeuft ? null : laden, child: const Text('Jetzt senden')),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      if (fehler.isNotEmpty)
+        Card(
+          elevation: 0,
+          color: t.colorScheme.errorContainer,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Diese Offline-Buchungen hat der Server nicht angenommen:', style: TextStyle(color: t.colorScheme.onErrorContainer, fontWeight: FontWeight.w600)),
+                for (final f in fehler)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '${datumDE(isoDatum(f.buchung.zeitpunkt))} ${f.buchung.zeitpunkt.hour.toString().padLeft(2, '0')}:${f.buchung.zeitpunkt.minute.toString().padLeft(2, '0')} '
+                      '${buchungsTypen[f.buchung.aktion] ?? f.buchung.aktion}: ${f.grund}',
+                      style: TextStyle(color: t.colorScheme.onErrorContainer),
+                    ),
+                  ),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(onPressed: _korrekturAntrag, child: const Text('Korrektur beantragen')),
+                  TextButton(
+                    onPressed: () async {
+                      await o.fehlerVerwerfen();
+                      setState(() {});
+                    },
+                    child: const Text('Ausblenden'),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ),
+    ];
   }
 
   Widget _statusKarte(ThemeData t, Map<String, dynamic> s) {

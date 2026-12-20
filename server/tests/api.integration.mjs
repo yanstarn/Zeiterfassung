@@ -145,6 +145,27 @@ assert.equal(r.status, 400, "Kommen während Pause nicht möglich");
 r = ok(await api("POST", "/api/zeit/stempeln", anna, { aktion: "pause_ende", geraet_id: "handy-1" }), "pause ende");
 log("Stempeln per NFC, Pause, Gerätebindung, Doppel-Tap-Schutz");
 
+// Offline-Stempeln (Hausbesuch): Handy-Uhrzeit wird übernommen, doppeltes Senden erzeugt keine Doppelbuchung
+const vor2 = iso(new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - 2));
+let off = ok(
+  await api("POST", "/api/zeit/stempeln", anna, { aktion: "kommen", offline_zeitpunkt: `${vor2}T06:00:00Z`, client_id: "off-1", geraet_id: "handy-1", kommentar: "Hausbesuch" }),
+  "offline kommen"
+);
+assert.equal(off.offline, true);
+assert.equal(off.typ, "kommen");
+off = ok(await api("POST", "/api/zeit/stempeln", anna, { aktion: "kommen", offline_zeitpunkt: `${vor2}T06:00:00Z`, client_id: "off-1", geraet_id: "handy-1" }), "offline doppelt");
+assert.equal(off.doppelt, true, "zweites Senden wird erkannt");
+ok(await api("POST", "/api/zeit/stempeln", anna, { aktion: "gehen", offline_zeitpunkt: `${vor2}T10:00:00Z`, client_id: "off-2", geraet_id: "handy-1" }), "offline gehen");
+r = await api("POST", "/api/zeit/stempeln", anna, { aktion: "kommen", offline_zeitpunkt: new Date(Date.now() + 3600000).toISOString(), client_id: "off-3", geraet_id: "handy-1" });
+assert.equal(r.status, 400, "Zukunft abgelehnt");
+r = await api("POST", "/api/zeit/stempeln", anna, { aktion: "kommen", offline_zeitpunkt: new Date(Date.now() - 10 * 86400000).toISOString(), client_id: "off-4", geraet_id: "handy-1" });
+assert.equal(r.status, 400, "zu alt abgelehnt");
+const offKonto = ok(await api("GET", `/api/zeit/konto?von=${vor2}&bis=${vor2}`, anna), "offline konto");
+assert.equal(offKonto.tage[0].ist, 240);
+assert.equal(offKonto.tage[0].offline, true);
+assert.equal(offKonto.tage[0].buchungen.length, 2, "keine Doppelbuchung");
+log("Offline-Stempeln: Handy-Zeit übernommen, markiert, Doppelsendung erkannt, Zukunft/zu alt abgelehnt");
+
 const status = ok(await api("GET", "/api/zeit/status", anna), "status");
 assert.equal(status.heute.status, "da");
 assert.equal(status.praxisname, "Testpraxis");
@@ -172,6 +193,8 @@ assert.equal(ueb.antraege.length, 1);
 assert.equal(ueb.antraege[0].arbeitstage, 5);
 const annaZeile = ueb.personen.find((p) => p.id === ma.id);
 assert.equal(annaZeile.status, "da");
+assert.equal(ueb.offlineBuchungen.length, 2, "Admin sieht Offline-Buchungen");
+assert.equal(ueb.offlineBuchungen[0].name, "Anna M.");
 ok(await api("PATCH", `/api/collections/abwesenheiten/records/${urlaub.id}`, admin, { status: "genehmigt" }), "genehmigen");
 const u = ok(await api("GET", `/api/zeit/urlaub?mitarbeiter=${ma.id}&jahr=${urlaubStart.getFullYear()}`, admin), "urlaub konto");
 assert.equal(u.genommen, 5);

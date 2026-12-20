@@ -26,6 +26,10 @@ Solange noch nicht alles geklärt ist, arbeitet die App mit diesen Standardwerte
 - Am NFC-Tag erkennt die App selbst, ob Kommen oder Gehen. Ein zweites Antippen innerhalb einer Minute wird ignoriert.
 - Ohne Tag (Knopf in der App) außerhalb des Praxis-WLANs nur mit Kommentar; der Admin sieht diese Buchungen markiert. *Abschaltbar: Einstellungen.*
 - Ein Handy pro Mitarbeiter: das erste Handy wird gebunden.
+- **Offline-Stempeln (z.B. Hausbesuche):** Erreicht die App den Server nicht, speichert sie die Buchung auf dem Handy mit der Handy-Uhrzeit und sendet sie automatisch, sobald der Server wieder erreichbar ist (beim Öffnen der App und jede Minute, solange sie offen ist). Der Server nimmt Offline-Buchungen bis **7 Tage** rückwirkend an. *Änderbar: Einstellungen (0 = aus).*
+  - Im Admin ist jede Offline-Buchung markiert („offline · übertragen am …“), in der Übersicht steht eine Liste der letzten 14 Tage, in der CSV-Tagesliste eine eigene Spalte.
+  - Doppeltes Senden erzeugt keine Doppelbuchung. Lehnt der Server eine Buchung ab (zu alt, Monat abgeschlossen), zeigt die App das an und bietet einen Korrekturantrag an.
+  - Weil die Uhrzeit vom Handy kommt, zeigt der Admin zusätzlich, wann übertragen wurde; mehr als einen Tag Verzögerung hebt die Übersicht hervor.
 - Buchungen werden nie gelöscht. Eine Korrektur durch den Admin ist eine neue Buchung mit Pflicht-Grund, die alte bleibt durchgestrichen sichtbar. Jede Änderung steht im Protokoll.
 - Vergessen zu stempeln: Mitarbeiter stellt in der App einen Korrekturantrag, der Admin übernimmt ihn mit einem Klick.
 

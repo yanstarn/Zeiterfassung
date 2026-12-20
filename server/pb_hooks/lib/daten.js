@@ -67,6 +67,14 @@ function einstellungen() {
       freie_tage: jsonFeld(rec, "freie_tage", []),
       ueberstunden_warnung_minuten: rec.getInt("ueberstunden_warnung_minuten"),
       startdatum: z.nurDatum(rec.getString("startdatum")),
+      offline_max_tage: rec.getInt("offline_max_tage"),
+      erinnerung_minuten: rec.getInt("erinnerung_minuten"),
+      mindestbesetzung: jsonFeld(rec, "mindestbesetzung", {}),
+      backup_mail: rec.getString("backup_mail"),
+      backup_mail_modus: rec.getString("backup_mail_modus"),
+      datev_beraternummer: rec.getString("datev_beraternummer"),
+      datev_mandantennummer: rec.getString("datev_mandantennummer"),
+      datev_lohnarten: jsonFeld(rec, "datev_lohnarten", {}),
       // Pfad zum Praxislogo (oder leer), relativ zur Server-Adresse
       logo: rec.getString("logo") ? "/api/files/einstellungen/" + rec.id + "/" + rec.getString("logo") + "?thumb=512x512f" : "",
     };
@@ -95,6 +103,8 @@ function buchungen(maId) {
       quelle: r.getString("quelle"),
       ersetzt: r.getString("ersetzt"),
       im_praxisnetz: r.getBool("im_praxisnetz"),
+      offline: r.getBool("offline"),
+      created: r.getString("created"),
     };
   });
 }

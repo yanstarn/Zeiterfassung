@@ -327,6 +327,10 @@ tfoot td {
   background: var(--lila-hell);
   color: var(--lila);
 }
+.pille.offline {
+  background: #e6f4f8;
+  color: #00708a;
+}
 .pille.warn {
   background: var(--warn-hell);
   color: var(--warn);

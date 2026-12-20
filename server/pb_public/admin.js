@@ -125,7 +125,7 @@ const ARTEN = {
   unbezahlt: "Unbezahlt",
 };
 const TYPEN = { kommen: "Kommen", gehen: "Gehen", pause_start: "Pause Start", pause_ende: "Pause Ende", storno: "Storno" };
-const QUELLEN = { nfc: "NFC", app: "App", admin: "Admin", korrektur: "Korrekturantrag" };
+const QUELLEN = { nfc: "NFC", app: "App", admin: "Admin", korrektur: "Korrekturantrag", terminal: "Empfangs-Terminal" };
 const HINWEISE = {
   doppelt_kommen: "Doppeltes Kommen",
   gehen_ohne_kommen: "Gehen ohne Kommen",
@@ -463,6 +463,21 @@ async function uebersicht(main) {
         : ""
     }
 
+    <h2>Offline erfasste Buchungen (letzte 14 Tage)</h2>
+    <p class="leise">Ohne Verbindung zum Server gestempelt (z.B. Hausbesuch) und später übertragen. Die Uhrzeit stammt vom Handy.</p>
+    ${
+      d.offlineBuchungen.length
+        ? `<div class="tabelle"><table><tr><th>Mitarbeiter</th><th>Gestempelt</th><th>Art</th><th>Übertragen</th><th>Kommentar</th><th></th></tr>
+        ${d.offlineBuchungen
+          .map(
+            (o) => `<tr><td>${esc(o.name)}</td><td>${datumDE(o.datum)} ${esc(o.uhrzeit)}</td><td><span class="pille offline">${esc(TYPEN[o.typ])}</span> <span class="leise">${esc(QUELLEN[o.quelle] || o.quelle)}</span></td>
+            <td>${datumDE(o.uebertragenDatum)} ${esc(o.uebertragenUhrzeit)}${o.verzoegerungMinuten > 24 * 60 ? ` <span class="pille warn">${Math.round(o.verzoegerungMinuten / 1440)} Tage später</span>` : ""}</td>
+            <td>${esc(o.grund)}</td><td><a href="#/zeiten/${o.mitarbeiter}/${o.datum.substring(0, 7)}">ansehen</a></td></tr>`
+          )
+          .join("")}</table></div>`
+        : `<div class="leer">Keine.</div>`
+    }
+
     <h2>Hinweise der letzten 14 Tage</h2>
     ${
       d.warnungen.length
@@ -581,6 +596,7 @@ async function zeiten(main, [maId, monat]) {
               t.abwesenheit ? `<span class="pille ${t.abwesenheit.art}">${esc(ARTEN[t.abwesenheit.art])}${t.abwesenheit.halbtag ? " ½" : ""}</span>` : "",
               ...t.hinweise.map((h) => `<span class="pille warn">${esc(HINWEISE[h] || h)}</span>`),
               t.offen ? `<span class="pille da">läuft</span>` : "",
+              t.offline ? `<span class="pille offline">offline erfasst</span>` : "",
               t.buchungen.some((b) => b.quelle === "app" && !b.im_praxisnetz) ? `<span class="pille warn">außerhalb Praxis-WLAN</span>` : "",
             ]
               .filter(Boolean)
@@ -649,7 +665,13 @@ async function zeiten(main, [maId, monat]) {
               return `<tr style="${ungueltig || b.typ === "storno" ? "text-decoration:line-through;color:#999" : ""}">
                 <td>${berlin(b.zeitpunkt).uhrzeit}</td>
                 <td>${esc(TYPEN[b.typ])}${b.ersetzt && rohNachId[b.ersetzt] ? ` <span class="leise">(ersetzt ${esc(TYPEN[rohNachId[b.ersetzt].typ])} ${berlin(rohNachId[b.ersetzt].zeitpunkt).uhrzeit})</span>` : ""}</td>
-                <td>${esc(QUELLEN[b.quelle] || b.quelle)}${b.quelle === "app" && !b.im_praxisnetz ? ` <span class="pille warn">nicht im WLAN</span>` : ""}</td>
+                <td>${esc(QUELLEN[b.quelle] || b.quelle)}${
+                  b.offline
+                    ? ` <span class="pille offline" title="Uhrzeit vom Handy">offline · übertragen ${zeitLokal(b.created)}</span>`
+                    : b.quelle === "app" && !b.im_praxisnetz
+                    ? ` <span class="pille warn">nicht im WLAN</span>`
+                    : ""
+                }</td>
                 <td>${esc(b.grund)}</td>
                 <td class="leise">${zeitLokal(b.created)}${von ? ` · ${esc(von)}` : ""}</td>
                 <td style="white-space:nowrap">${
@@ -1190,6 +1212,7 @@ async function einstellungen(main) {
       <label class="haken"><input type="checkbox" name="pausen_automatisch" ${e.pausen_automatisch ? "checked" : ""} /> Fehlende Pausen automatisch abziehen (ArbZG: ab 6 h 30 min, ab 9 h 45 min)</label>
       <label class="feld">Praxis-Netz (IP-Bereich des WLANs, mehrere mit Komma)<input name="praxisnetze" value="${esc(e.praxisnetze)}" placeholder="192.168.178.0/24" /></label>
       <label class="haken"><input type="checkbox" name="manuell_nur_im_praxisnetz" ${e.manuell_nur_im_praxisnetz ? "checked" : ""} /> Stempeln ohne NFC außerhalb des Praxis-WLANs nur mit Kommentar</label>
+      <label class="feld" style="max-width:420px">Offline-Stempeln (z.B. Hausbesuche): Buchungen bis zu so vielen Tagen nachträglich annehmen (0 = aus)<input name="offline_max_tage" type="number" min="0" max="31" value="${esc(e.offline_max_tage ?? 7)}" /></label>
       <h3>Praxislogo</h3>
       <p class="leise">Erscheint in der App als großer runder Stempel-Knopf. Am besten ein quadratisches Bild (PNG oder JPG, max. 2 MB) mit dem Logo in der Mitte.</p>
       <div class="zeile" style="margin-bottom:14px">
@@ -1270,6 +1293,7 @@ async function einstellungen(main) {
         pausen_automatisch: w.pausen_automatisch,
         praxisnetze: w.praxisnetze,
         manuell_nur_im_praxisnetz: w.manuell_nur_im_praxisnetz,
+        offline_max_tage: Number(w.offline_max_tage) || 0,
         freie_tage: freieTage,
       });
       praxisname = w.praxisname;

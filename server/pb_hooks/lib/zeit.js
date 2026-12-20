@@ -177,6 +177,10 @@ var STANDARD_EINSTELLUNGEN = {
     { tag: "12-31", name: "Silvester", anteil: 1 },
   ],
   ueberstunden_warnung_minuten: 40 * 60,
+  // Wie viele Tage eine offline erfasste Buchung alt sein darf, wenn sie übertragen wird (0 = aus)
+  offline_max_tage: 7,
+  // Erinnerung „Noch eingestempelt?“ so viele Minuten nach dem Soll-Ende (0 = aus)
+  erinnerung_minuten: 60,
   // Ab diesem Tag führt die App das Stundenkonto (älteres steckt im Startsaldo).
   startdatum: "2027-01-01",
 };
@@ -270,7 +274,15 @@ function wirksameBuchungen(buchungen) {
   for (i = 0; i < buchungen.length; i++) {
     var b = buchungen[i];
     if (ersetzt[b.id] || b.typ === "storno") continue;
-    r.push({ id: b.id, typ: b.typ, ms: zuMs(b.zeitpunkt), quelle: b.quelle, im_praxisnetz: b.im_praxisnetz });
+    r.push({
+      id: b.id,
+      typ: b.typ,
+      ms: zuMs(b.zeitpunkt),
+      quelle: b.quelle,
+      im_praxisnetz: b.im_praxisnetz,
+      offline: !!b.offline,
+      uebertragenMs: b.offline ? zuMs(b.created) : null,
+    });
   }
   r.sort(function (a, b) {
     return a.ms - b.ms;
@@ -531,7 +543,11 @@ function berechneZeitraum(von, bis, daten) {
           uhrzeit: uhrzeit(ortszeit(b.ms).minute),
           quelle: b.quelle,
           im_praxisnetz: b.im_praxisnetz,
+          offline: b.offline,
         };
+      }),
+      offline: bs.some(function (b) {
+        return b.offline;
       }),
       hinweise: ist.hinweise,
       zukunft: zukunft,

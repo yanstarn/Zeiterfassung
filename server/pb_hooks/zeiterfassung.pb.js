@@ -43,6 +43,37 @@ routerAdd(
     const ip = e.remoteIP();
     const imNetz = z.ipImNetz(ip, einst.praxisnetze);
     const kommentar = String(body.kommentar || "").trim();
+    const jetzt = Date.now();
+
+    // Offline erfasst (z.B. Hausbesuch ohne Verbindung): Handy-Uhrzeit wird übernommen und markiert
+    const offline = !!body.offline_zeitpunkt;
+    const clientId = String(body.client_id || "").substring(0, 64);
+    let zeit = jetzt;
+    if (offline) {
+      const maxTage = Number(einst.offline_max_tage) || 0;
+      if (maxTage <= 0) throw new BadRequestError("Offline-Stempeln ist in dieser Praxis ausgeschaltet.");
+      zeit = z.zuMs(body.offline_zeitpunkt);
+      if (!zeit) throw new BadRequestError("Ungültiger Zeitpunkt der Offline-Buchung.");
+      if (zeit > jetzt + 5 * 60000) throw new BadRequestError("Die Offline-Buchung liegt in der Zukunft. Bitte die Uhrzeit des Handys prüfen.");
+      if (zeit < jetzt - maxTage * 86400000) {
+        throw new BadRequestError("Die Offline-Buchung ist älter als " + maxTage + " Tage. Bitte einen Korrekturantrag stellen.");
+      }
+      // Schon übertragen? Dann nicht doppelt anlegen (Handy hat die Antwort nicht erhalten)
+      if (clientId) {
+        try {
+          const vorhanden = $app.findFirstRecordByFilter("buchungen", "mitarbeiter = {:ma} && client_id = {:cid}", { ma: e.auth.id, cid: clientId });
+          return e.json(200, {
+            typ: vorhanden.getString("typ"),
+            text: "Bereits übertragen",
+            uhrzeit: z.uhrzeit(z.ortszeit(z.zuMs(vorhanden.getString("zeitpunkt"))).minute),
+            offline: true,
+            doppelt: true,
+          });
+        } catch (err) {
+          // nicht vorhanden: anlegen
+        }
+      }
+    }
 
     let quelle = "app";
     let tagRec = null;
@@ -54,26 +85,25 @@ routerAdd(
         throw new BadRequestError("Unbekannter oder gesperrter NFC-Tag.");
       }
       quelle = "nfc";
-    } else if (einst.manuell_nur_im_praxisnetz && !imNetz && !kommentar) {
+    } else if (!offline && einst.manuell_nur_im_praxisnetz && !imNetz && !kommentar) {
       return e.json(400, {
         code: "kommentar_noetig",
         message: "Du bist nicht im Praxis-WLAN. Manuelles Stempeln ist nur mit Kommentar möglich.",
       });
     }
 
-    const jetzt = Date.now();
-    const heute = z.ortszeit(jetzt).datum;
-    d.pruefeMonatOffen(heute);
+    const tag = z.ortszeit(zeit).datum;
+    d.pruefeMonatOffen(tag);
 
     const alleBuchungen = d.buchungen(e.auth.id);
     const wirksam = z.wirksameBuchungen(alleBuchungen);
-    const heuteB = wirksam.filter((b) => z.ortszeit(b.ms).datum === heute);
-    const status = z.statusNach(heuteB);
+    // Status zum Zeitpunkt der Buchung (bei Offline-Buchungen kann das in der Vergangenheit liegen)
+    const tagB = wirksam.filter((b) => z.ortszeit(b.ms).datum === tag && b.ms <= zeit);
+    const status = z.statusNach(tagB);
 
-    // Doppeltes Antippen des NFC-Tags innerhalb einer Minute ignorieren
-    const letzte = wirksam.length ? wirksam[wirksam.length - 1] : null;
     const wunsch = String(body.aktion || "auto");
-    if (wunsch === "auto" && letzte && jetzt - letzte.ms < 60000) {
+    const letzte = tagB.length ? tagB[tagB.length - 1] : null;
+    if (!offline && wunsch === "auto" && letzte && jetzt - letzte.ms < 60000) {
       return e.json(409, {
         code: "zu_schnell",
         message: "Du hast gerade erst gestempelt (" + z.uhrzeit(z.ortszeit(letzte.ms).minute) + " Uhr).",
@@ -85,17 +115,21 @@ routerAdd(
     try {
       typ = z.naechsterTyp(status, wunsch);
     } catch (err) {
-      throw new BadRequestError(String(err.message || err));
+      // Offline-Buchungen nie verwerfen: gewünschten Typ übernehmen, der Admin sieht den Hinweis
+      if (offline && z.BUCHUNGSTYPEN.indexOf(wunsch) >= 0 && wunsch !== "storno") typ = wunsch;
+      else throw new BadRequestError(String(err.message || err));
     }
 
     const col = $app.findCollectionByNameOrId("buchungen");
     const rec = new Record(col);
     rec.set("mitarbeiter", e.auth.id);
-    rec.set("zeitpunkt", new Date(jetzt).toISOString());
+    rec.set("zeitpunkt", new Date(zeit).toISOString());
     rec.set("typ", typ);
     rec.set("quelle", quelle);
     if (tagRec) rec.set("nfc_tag", tagRec.id);
-    rec.set("im_praxisnetz", imNetz);
+    rec.set("im_praxisnetz", offline ? false : imNetz);
+    rec.set("offline", offline);
+    rec.set("client_id", clientId);
     rec.set("ip", ip);
     rec.set("grund", kommentar);
     rec.set("erstellt_von", e.auth.id);
@@ -110,10 +144,16 @@ routerAdd(
     return e.json(200, {
       typ: typ,
       text: texte[typ],
-      uhrzeit: z.uhrzeit(z.ortszeit(jetzt).minute),
+      uhrzeit: z.uhrzeit(z.ortszeit(zeit).minute),
       quelle: quelle,
+      offline: offline,
       im_praxisnetz: imNetz,
-      status: z.statusNach(heuteB.concat([{ typ: typ, ms: jetzt }])),
+      status: z.statusNach(
+        wirksam
+          .filter((b) => z.ortszeit(b.ms).datum === z.ortszeit(jetzt).datum)
+          .concat(tag === z.ortszeit(jetzt).datum ? [{ typ: typ, ms: zeit }] : [])
+          .sort((a, b) => a.ms - b.ms)
+      ),
     });
   },
   $apis.requireAuth("users")
@@ -416,9 +456,30 @@ routerAdd(
       typ: r.getString("typ"),
       grund: r.getString("grund"),
     }));
+    // Offline erfasste Buchungen der letzten 14 Tage (Hausbesuche usw.)
+    const offlineBuchungen = d
+      .alle("buchungen", "offline = true && created >= {:ab}", "-zeitpunkt", { ab: new Date(jetzt - 14 * 86400000).toISOString().replace("T", " ") })
+      .map((r) => {
+        const ms = z.zuMs(r.getString("zeitpunkt"));
+        const uebertragen = z.zuMs(r.getString("created"));
+        return {
+          id: r.id,
+          mitarbeiter: r.getString("mitarbeiter"),
+          name: namen[r.getString("mitarbeiter")] || "?",
+          datum: z.ortszeit(ms).datum,
+          uhrzeit: z.uhrzeit(z.ortszeit(ms).minute),
+          typ: r.getString("typ"),
+          quelle: r.getString("quelle"),
+          grund: r.getString("grund"),
+          uebertragenDatum: z.ortszeit(uebertragen).datum,
+          uebertragenUhrzeit: z.uhrzeit(z.ortszeit(uebertragen).minute),
+          verzoegerungMinuten: Math.round((uebertragen - ms) / 60000),
+        };
+      });
     return e.json(200, {
       heute: heute,
       personen: personen,
+      offlineBuchungen: offlineBuchungen,
       antraege: antraege,
       korrekturantraege: korrekturen,
       warnungen: warnungen.sort((a, b) => (a.datum < b.datum ? 1 : -1)),
@@ -471,7 +532,7 @@ routerAdd(
     if (art === "tage") {
       // Tagesliste aller Mitarbeiter
       const g = d.monatGrenzen(monat);
-      const kopf = ["Personalnr", "Name", "Datum", "Wochentag", "Beginn", "Ende", "Pause (Min)", "Soll (h)", "Ist (h)", "Gutschrift (h)", "Saldo (h)", "Abwesenheit", "Feiertag", "Hinweise"];
+      const kopf = ["Personalnr", "Name", "Datum", "Wochentag", "Beginn", "Ende", "Pause (Min)", "Soll (h)", "Ist (h)", "Gutschrift (h)", "Saldo (h)", "Abwesenheit", "Feiertag", "Offline erfasst", "Hinweise"];
       const rows = [kopf];
       zeilen.forEach((zl) => {
         const daten = d.mitarbeiterDaten(zl.mitarbeiter);
@@ -490,6 +551,7 @@ routerAdd(
             h(t.saldo),
             t.abwesenheit ? (z.ABWESENHEITSARTEN[t.abwesenheit.art] || {}).name + (t.abwesenheit.halbtag ? " (halb)" : "") : "",
             t.feiertag || t.freierTag || "",
+            t.offline ? "ja" : "",
             t.hinweise.map((x) => z.HINWEIS_TEXTE[x] || x).join(", "),
           ]);
         });
