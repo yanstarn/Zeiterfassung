@@ -14,6 +14,20 @@ function mussAdmin(e) {
   if (!istAdmin(e)) throw new ForbiddenError("Nur für Admins.");
 }
 
+function istTerminal(e) {
+  return !!e.auth && !e.hasSuperuserAuth() && e.auth.getString("rolle") === "terminal";
+}
+
+/** Der Tablet-Zugang darf nur die Terminal-Funktionen nutzen. */
+function keinTerminal(e) {
+  if (istTerminal(e)) throw new ForbiddenError("Der Tablet-Zugang kann das nicht.");
+}
+
+/** PIN wird nur als Hash gespeichert (mit der Mitarbeiter-ID gesalzen). */
+function pinHash(maId, pin) {
+  return $security.sha256("zeiterfassung-pin:" + maId + ":" + pin);
+}
+
 function query(e, name) {
   return e.request.url.query().get(name) || "";
 }
@@ -154,7 +168,8 @@ function mitarbeiterDaten(maId, jetztMs) {
 }
 
 function aktiveMitarbeiter() {
-  return alle("users", "aktiv = true", "name").map(maPlain);
+  // Das Empfangs-Tablet ist ein Zugang, aber kein Mitarbeiter
+  return alle("users", "aktiv = true && rolle != 'terminal'", "name").map(maPlain);
 }
 
 function heute() {
@@ -242,6 +257,9 @@ module.exports = {
   z: z,
   istAdmin: istAdmin,
   mussAdmin: mussAdmin,
+  istTerminal: istTerminal,
+  keinTerminal: keinTerminal,
+  pinHash: pinHash,
   query: query,
   zielMitarbeiter: zielMitarbeiter,
   alle: alle,

@@ -53,6 +53,55 @@ class ProfilScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _pin(BuildContext context) async {
+    final pin = TextEditingController();
+    String? fehler;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('PIN fürs Empfangs-Tablet'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Mit der PIN stempelst du am Tablet am Empfang, z.B. wenn dein Handy leer ist.'),
+              TextField(
+                controller: pin,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: 'Neue PIN (4 bis 6 Ziffern)'),
+              ),
+              if (fehler != null) Text(fehler!, style: const TextStyle(color: Colors.red)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+            FilledButton(
+              onPressed: () async {
+                if (!RegExp(r'^\d{4,6}$').hasMatch(pin.text)) {
+                  setState(() => fehler = 'Bitte 4 bis 6 Ziffern eingeben.');
+                  return;
+                }
+                try {
+                  await api.pinSetzen(pin.text);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PIN gespeichert.')));
+                  }
+                } on ApiException catch (e) {
+                  setState(() => fehler = e.message);
+                }
+              },
+              child: const Text('Speichern'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -70,6 +119,12 @@ class ProfilScreen extends StatelessWidget {
           const Divider(),
           ListTile(leading: const Icon(Icons.dns_outlined), title: const Text('Server'), subtitle: Text(api.serverUrl)),
           ListTile(leading: const Icon(Icons.password), title: const Text('Passwort ändern'), onTap: () => _passwort(context)),
+          ListTile(
+            leading: const Icon(Icons.dialpad),
+            title: const Text('PIN fürs Empfangs-Tablet'),
+            subtitle: const Text('Zum Stempeln am Tablet ohne Handy'),
+            onTap: () => _pin(context),
+          ),
           if (Platform.isIOS)
             ExpansionTile(
               leading: const Icon(Icons.bolt_outlined),

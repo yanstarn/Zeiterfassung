@@ -251,6 +251,31 @@ const feiertage = ok(await api("GET", "/api/zeit/feiertage?jahr=2027", anna), "f
 assert.equal(feiertage.feiertage.length, 13);
 log(`Protokoll (${prot.totalItems} Einträge), Team-Kalender, Feiertage`);
 
+// Empfangs-Tablet: Anwesenheit und Stempeln mit PIN
+const tom = ok(await api("POST", "/api/collections/users/records", admin, { email: "tom@praxis.test", password: "Tom12345!x", passwordConfirm: "Tom12345!x", name: "Tom T." }), "tom");
+const tomTok = ok(await api("POST", "/api/collections/users/auth-with-password", null, { identity: "tom@praxis.test", password: "Tom12345!x" }), "tom login").token;
+ok(await api("POST", "/api/zeit/pin", tomTok, { pin: "4711" }), "pin selbst");
+r = await api("POST", "/api/zeit/pin", tomTok, { mitarbeiter: ma.id, pin: "1111" });
+assert.equal(r.status, 403, "fremde PIN nur Admin");
+ok(await api("POST", "/api/collections/users/records", admin, { email: "empfang@praxis.test", password: "Tablet12345!", passwordConfirm: "Tablet12345!", name: "Empfang", rolle: "terminal" }), "terminal");
+const term = ok(await api("POST", "/api/collections/users/auth-with-password", null, { identity: "empfang@praxis.test", password: "Tablet12345!" }), "terminal login").token;
+r = await api("GET", "/api/zeit/terminal/anwesenheit", anna);
+assert.equal(r.status, 403, "Mitarbeiter sehen das Terminal nicht");
+r = await api("POST", "/api/zeit/stempeln", term, {});
+assert.equal(r.status, 403, "Tablet-Zugang stempelt nicht für sich");
+r = await api("POST", "/api/zeit/terminal/stempeln", term, { mitarbeiter: tom.id, pin: "0000" });
+assert.equal(r.data.code, "pin_falsch");
+const ts = ok(await api("POST", "/api/zeit/terminal/stempeln", term, { mitarbeiter: tom.id, pin: "4711" }), "terminal stempeln");
+assert.equal(ts.typ, "kommen");
+const anw = ok(await api("GET", "/api/zeit/terminal/anwesenheit", term), "anwesenheit");
+const tomAnw = anw.personen.find((p) => p.id === tom.id);
+assert.equal(tomAnw.status, "da");
+assert.ok(!anw.personen.some((p) => p.name === "Empfang"), "Tablet ist kein Mitarbeiter");
+assert.ok(!JSON.stringify(anw).includes("urlaub"), "keine Abwesenheitsgründe am Tablet");
+const tomB = ok(await api("GET", `/api/collections/buchungen/records?filter=${encodeURIComponent(`mitarbeiter="${tom.id}"`)}`, admin), "tom buchungen");
+assert.equal(tomB.items[0].quelle, "terminal");
+log("Empfangs-Tablet: Anwesenheit, PIN-Stempeln, Tablet-Zugang eingeschränkt");
+
 // Deaktivierte Mitarbeiter können sich nicht anmelden
 ok(await api("PATCH", `/api/collections/users/records/${ma.id}`, admin, { aktiv: false }), "deaktivieren");
 r = await api("POST", "/api/collections/users/auth-with-password", null, { identity: "anna@praxis.test", password: "Anna12345!" });

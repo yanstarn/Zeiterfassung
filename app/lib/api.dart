@@ -118,7 +118,11 @@ class Api {
         'identity': email.trim(),
         'password': passwort,
       });
-      await _speichereAuth(r as Map<String, dynamic>);
+      final record = (r as Map<String, dynamic>)['record'] as Map<String, dynamic>?;
+      if (record?['rolle'] == 'terminal') {
+        throw ApiException('Das ist der Zugang fürs Empfangs-Tablet. Bitte mit deinem eigenen Zugang anmelden.', status: 403);
+      }
+      await _speichereAuth(r);
     } on ApiException catch (e) {
       if (e.status == 400) throw ApiException('E-Mail oder Passwort falsch, oder der Zugang ist deaktiviert.');
       rethrow;
@@ -179,6 +183,11 @@ class Api {
       'client_id': ?clientId,
     });
     return r as Map<String, dynamic>;
+  }
+
+  /// PIN fürs Empfangs-Tablet setzen (leer = löschen).
+  Future<void> pinSetzen(String pin) async {
+    await _req('POST', '/api/zeit/pin', body: {'pin': pin});
   }
 
   Future<Map<String, dynamic>> status() async => await _req('GET', '/api/zeit/status') as Map<String, dynamic>;

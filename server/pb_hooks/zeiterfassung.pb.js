@@ -22,6 +22,7 @@ routerAdd(
     const d = require(`${__hooks}/lib/daten.js`);
     const z = d.z;
     const body = e.requestInfo().body || {};
+    d.keinTerminal(e);
     const user = $app.findRecordById("users", e.auth.id);
     if (!user.getBool("aktiv")) throw new ForbiddenError("Dein Zugang ist deaktiviert.");
 
@@ -617,6 +618,166 @@ routerAdd(
 );
 
 // ===========================================================================
+// Empfangs-Tablet: Anwesenheit anzeigen und mit PIN stempeln
+// ===========================================================================
+
+/**
+ * GET /api/zeit/terminal/anwesenheit
+ * Für den Tablet-Zugang (Rolle „terminal“) und Admins. Zeigt bewusst keine
+ * Abwesenheitsgründe (Krankheit ist Gesundheitsdatum), nur „nicht da“.
+ */
+routerAdd(
+  "GET",
+  "/api/zeit/terminal/anwesenheit",
+  (e) => {
+    const d = require(`${__hooks}/lib/daten.js`);
+    const z = d.z;
+    if (!d.istTerminal(e) && !d.istAdmin(e)) throw new ForbiddenError("Nur für das Empfangs-Tablet.");
+    const jetzt = Date.now();
+    const heute = z.ortszeit(jetzt).datum;
+    const einst = d.einstellungen();
+    const personen = [];
+    $app
+      .findRecordsByFilter("users", "aktiv = true && rolle != 'terminal'", "name", 0, 0)
+      .forEach((rec) => {
+        const alleB = d.buchungen(rec.id);
+        // Wer kein Arbeitszeitmodell und nie gestempelt hat (z.B. Praxisinhaber), erscheint nicht
+        if (!alleB.length && !d.modelle(rec.id).length) return;
+        const b = z.wirksameBuchungen(alleB).filter((x) => z.ortszeit(x.ms).datum === heute);
+        const status = z.statusNach(b);
+        const letzte = b.length ? b[b.length - 1] : null;
+        personen.push({
+          id: rec.id,
+          name: rec.getString("name") || rec.getString("email"),
+          status: status === "aus" && b.length ? "gegangen" : status,
+          seit: letzte ? z.uhrzeit(z.ortszeit(letzte.ms).minute) : "",
+          pin: !!rec.getString("pin_hash"),
+        });
+      });
+    return e.json(200, {
+      praxisname: einst.praxisname,
+      logo: einst.logo || "",
+      jetzt: new Date(jetzt).toISOString(),
+      personen: personen,
+    });
+  },
+  $apis.requireAuth("users", "_superusers")
+);
+
+/**
+ * POST /api/zeit/terminal/stempeln
+ * Body: { mitarbeiter, pin, aktion: "auto"|"pause_start"|"pause_ende" }
+ * Nach 5 falschen PINs ist die Person 5 Minuten gesperrt.
+ */
+routerAdd(
+  "POST",
+  "/api/zeit/terminal/stempeln",
+  (e) => {
+    const d = require(`${__hooks}/lib/daten.js`);
+    const z = d.z;
+    if (!d.istTerminal(e) && !d.istAdmin(e)) throw new ForbiddenError("Nur für das Empfangs-Tablet.");
+    const body = e.requestInfo().body || {};
+    const maId = String(body.mitarbeiter || "");
+    const pin = String(body.pin || "");
+    let ma;
+    try {
+      ma = $app.findRecordById("users", maId);
+    } catch (err) {
+      throw new BadRequestError("Unbekannte Person.");
+    }
+    if (!ma.getBool("aktiv") || ma.getString("rolle") === "terminal") throw new BadRequestError("Unbekannte Person.");
+    if (!ma.getString("pin_hash")) throw new BadRequestError("Für dich ist noch keine PIN eingerichtet. Bitte beim Admin melden.");
+
+    const store = $app.store();
+    const sperrKey = "terminal_fehl_" + maId;
+    const fehl = store.get(sperrKey) || { n: 0, bis: 0 };
+    const jetzt = Date.now();
+    if (fehl.bis > jetzt) {
+      return e.json(429, { code: "gesperrt", message: "Zu viele falsche PINs. Bitte in " + Math.ceil((fehl.bis - jetzt) / 60000) + " Minuten erneut versuchen." });
+    }
+    if (d.pinHash(maId, pin) !== ma.getString("pin_hash")) {
+      const n = (fehl.bis && fehl.bis <= jetzt ? 0 : fehl.n) + 1;
+      store.set(sperrKey, { n: n, bis: n >= 5 ? jetzt + 5 * 60000 : 0 });
+      return e.json(400, { code: "pin_falsch", message: n >= 5 ? "Zu viele falsche PINs. 5 Minuten gesperrt." : "PIN falsch." });
+    }
+    store.remove(sperrKey);
+
+    const heute = z.ortszeit(jetzt).datum;
+    d.pruefeMonatOffen(heute);
+    const tagB = z.wirksameBuchungen(d.buchungen(maId)).filter((b) => z.ortszeit(b.ms).datum === heute);
+    const status = z.statusNach(tagB);
+    const letzte = tagB.length ? tagB[tagB.length - 1] : null;
+    const wunsch = String(body.aktion || "auto");
+    if (["auto", "pause_start", "pause_ende"].indexOf(wunsch) < 0) throw new BadRequestError("Unbekannte Aktion.");
+    if (wunsch === "auto" && letzte && jetzt - letzte.ms < 60000) {
+      return e.json(409, { code: "zu_schnell", message: "Du hast gerade erst gestempelt (" + z.uhrzeit(z.ortszeit(letzte.ms).minute) + " Uhr)." });
+    }
+    let typ;
+    try {
+      typ = z.naechsterTyp(status, wunsch);
+    } catch (err) {
+      throw new BadRequestError(String(err.message || err));
+    }
+    const ip = e.remoteIP();
+    const rec = new Record($app.findCollectionByNameOrId("buchungen"));
+    rec.set("mitarbeiter", maId);
+    rec.set("zeitpunkt", new Date(jetzt).toISOString());
+    rec.set("typ", typ);
+    rec.set("quelle", "terminal");
+    rec.set("im_praxisnetz", z.ipImNetz(ip, d.einstellungen().praxisnetze));
+    rec.set("offline", false);
+    rec.set("ip", ip);
+    rec.set("erstellt_von", e.hasSuperuserAuth() ? "" : e.auth.id);
+    $app.save(rec);
+    const texte = { kommen: "Eingestempelt", gehen: "Ausgestempelt", pause_start: "Pause gestartet", pause_ende: "Pause beendet" };
+    return e.json(200, {
+      typ: typ,
+      text: texte[typ],
+      name: ma.getString("name") || ma.getString("email"),
+      uhrzeit: z.uhrzeit(z.ortszeit(jetzt).minute),
+    });
+  },
+  $apis.requireAuth("users", "_superusers")
+);
+
+/** GET /api/zeit/pin?mitarbeiter=id → { pin: true|false } (ob eine PIN eingerichtet ist) */
+routerAdd(
+  "GET",
+  "/api/zeit/pin",
+  (e) => {
+    const d = require(`${__hooks}/lib/daten.js`);
+    d.keinTerminal(e);
+    const maId = d.zielMitarbeiter(e);
+    return e.json(200, { pin: !!$app.findRecordById("users", maId).getString("pin_hash") });
+  },
+  $apis.requireAuth("users", "_superusers")
+);
+
+/**
+ * POST /api/zeit/pin  Body: { mitarbeiter?: id, pin: "1234" | "" }
+ * Admins setzen die PIN für alle, Mitarbeiter nur für sich. Leere PIN löscht sie.
+ */
+routerAdd(
+  "POST",
+  "/api/zeit/pin",
+  (e) => {
+    const d = require(`${__hooks}/lib/daten.js`);
+    d.keinTerminal(e);
+    const body = e.requestInfo().body || {};
+    const maId = String(body.mitarbeiter || "") || e.auth.id;
+    if (maId !== e.auth.id) d.mussAdmin(e);
+    const pin = String(body.pin || "").trim();
+    if (pin && !/^\d{4,6}$/.test(pin)) throw new BadRequestError("Die PIN muss 4 bis 6 Ziffern haben.");
+    const ma = $app.findRecordById("users", maId);
+    ma.set("pin_hash", pin ? d.pinHash(maId, pin) : "");
+    $app.unsafeWithoutHooks().save(ma);
+    d.protokolliere(e.hasSuperuserAuth() ? "" : e.auth.id, "geändert", "users", maId, null, { pin: pin ? "neu gesetzt" : "gelöscht" }, "");
+    return e.json(200, { ok: true, pin: !!pin });
+  },
+  $apis.requireAuth("users", "_superusers")
+);
+
+// ===========================================================================
 // Regeln beim Anlegen/Ändern über die normale API
 // ===========================================================================
 
@@ -645,6 +806,7 @@ onRecordCreateRequest((e) => {
 onRecordCreateRequest((e) => {
   const d = require(`${__hooks}/lib/daten.js`);
   const z = d.z;
+  d.keinTerminal(e);
   const admin = d.istAdmin(e);
   if (!admin) {
     e.record.set("mitarbeiter", e.auth.id);
@@ -699,6 +861,7 @@ onRecordDeleteRequest((e) => {
 // Korrekturanträge: Mitarbeiter stellen sie für sich; Genehmigung erzeugt die Buchung
 onRecordCreateRequest((e) => {
   const d = require(`${__hooks}/lib/daten.js`);
+  d.keinTerminal(e);
   if (!d.istAdmin(e)) e.record.set("mitarbeiter", e.auth.id);
   e.record.set("status", "beantragt");
   e.record.set("buchung", "");

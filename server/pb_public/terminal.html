@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Zeiterfassung – Empfang</title>
+    <style>
+      :root {
+        --bg: #f3f6f5;
+        --flaeche: #fff;
+        --text: #1d2521;
+        --leise: #66706a;
+        --gruen: #69aa4d;
+        --gruen-hell: #e9f4e3;
+        --blau: #0097b6;
+        --blau-hell: #e0f3f7;
+        --orange: #d9822b;
+        --orange-hell: #fbefe2;
+        --grau-hell: #eceeed;
+        --rot: #b3261e;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        color: var(--text);
+      }
+      [hidden] { display: none !important; }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { margin: 0; height: 100%; background: var(--bg); }
+      body { user-select: none; -webkit-user-select: none; }
+      button { font: inherit; color: inherit; cursor: pointer; }
+
+      .kopf { display: flex; align-items: center; gap: 20px; padding: 20px 28px; background: var(--flaeche); border-bottom: 1px solid #e3e7e5; }
+      .kopf img { height: 56px; width: auto; }
+      .kopf .name { font-size: 22px; font-weight: 600; flex: 1; }
+      .uhr { text-align: right; }
+      .uhr .zeit { font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+      .uhr .datum { color: var(--leise); margin-top: 4px; }
+
+      .inhalt { padding: 24px 28px 40px; }
+      .hinweis { color: var(--leise); font-size: 18px; margin: 0 0 18px; }
+      .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+      .person { background: var(--flaeche); border: 2px solid transparent; border-radius: 16px; padding: 18px; text-align: left; min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+      .person:active { transform: scale(.98); }
+      .person .n { font-size: 21px; font-weight: 600; }
+      .person .s { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; margin-top: 12px; }
+      .punkt { width: 12px; height: 12px; border-radius: 50%; background: #b9c0bc; }
+      .person.da { border-color: var(--gruen); background: var(--gruen-hell); }
+      .person.da .punkt { background: var(--gruen); }
+      .person.pause { border-color: var(--orange); background: var(--orange-hell); }
+      .person.pause .punkt { background: var(--orange); }
+
+      .huelle { position: fixed; inset: 0; background: rgba(20, 30, 26, .45); display: flex; align-items: center; justify-content: center; padding: 20px; }
+      .karte { background: var(--flaeche); border-radius: 20px; padding: 28px; width: min(420px, 100%); box-shadow: 0 10px 40px rgba(0,0,0,.2); text-align: center; }
+      .karte h2 { margin: 0 0 6px; font-size: 26px; }
+      .karte .unter { color: var(--leise); margin-bottom: 18px; font-size: 17px; }
+      .pinanzeige { display: flex; justify-content: center; gap: 14px; margin: 8px 0 20px; height: 22px; }
+      .pinanzeige span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #9aa39e; }
+      .pinanzeige span.voll { background: var(--text); border-color: var(--text); }
+      .tasten { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+      .tasten button { height: 68px; border-radius: 14px; border: 0; background: var(--grau-hell); font-size: 28px; font-weight: 500; }
+      .tasten button:active { background: #dcdfdd; }
+      .tasten .leer { visibility: hidden; }
+      .aktionen { display: grid; gap: 12px; margin-top: 18px; }
+      .aktionen button { height: 64px; border-radius: 14px; border: 0; font-size: 21px; font-weight: 600; color: #fff; background: var(--blau); }
+      .aktionen button.gruen { background: var(--gruen); }
+      .aktionen button.orange { background: var(--orange); }
+      .aktionen button.zweit { background: var(--grau-hell); color: var(--text); font-weight: 500; }
+      .fehler { color: var(--rot); min-height: 22px; margin-top: 12px; font-size: 17px; }
+      .ok .haken { width: 84px; height: 84px; border-radius: 50%; background: var(--gruen); color: #fff; font-size: 48px; line-height: 84px; margin: 0 auto 16px; }
+      .ok .gross { font-size: 30px; font-weight: 600; }
+
+      .anmelden { max-width: 380px; margin: 12vh auto; background: var(--flaeche); padding: 28px; border-radius: 16px; }
+      .anmelden h1 { font-size: 22px; margin: 0 0 6px; }
+      .anmelden p { color: var(--leise); margin: 0 0 18px; }
+      .anmelden label { display: block; margin-bottom: 12px; color: var(--leise); }
+      .anmelden input { display: block; width: 100%; margin-top: 4px; padding: 12px; font-size: 17px; border: 1px solid #cfd5d2; border-radius: 10px; }
+      .anmelden button { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: var(--blau); color: #fff; font-size: 17px; font-weight: 600; }
+      .fuss { text-align: center; color: var(--leise); padding: 0 0 24px; }
+      .fuss button { background: none; border: 0; color: var(--leise); text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div id="anmelden" class="anmelden" hidden>
+      <h1>Empfangs-Tablet einrichten</h1>
+      <p>Mit dem Tablet-Zugang anmelden, den der Admin unter „Mitarbeiter“ mit der Rolle „Empfangs-Tablet“ angelegt hat.</p>
+      <form id="anmeldeform">
+        <label>E-Mail<input name="email" type="email" autocomplete="username" required /></label>
+        <label>Passwort<input name="passwort" type="password" autocomplete="current-password" required /></label>
+        <button type="submit">Anmelden</button>
+        <div class="fehler" id="anmeldefehler"></div>
+      </form>
+    </div>
+
+    <div id="terminal" hidden>
+      <div class="kopf">
+        <img id="logo" alt="" src="" hidden />
+        <div class="name" id="praxisname">Zeiterfassung</div>
+        <div class="uhr"><div class="zeit" id="zeit">--:--</div><div class="datum" id="datum"></div></div>
+      </div>
+      <div class="inhalt">
+        <p class="hinweis">Zum Stempeln auf deinen Namen tippen und PIN eingeben.</p>
+        <div class="raster" id="raster"></div>
+      </div>
+      <div class="fuss"><button id="abmelden">Tablet abmelden</button></div>
+    </div>
+
+    <div id="huelle" class="huelle" hidden></div>
+
+    <script>
+      "use strict";
+      const SCHLUESSEL = "zeiterfassung_terminal";
+      const TZ = "Europe/Berlin";
+      const $ = (s) => document.querySelector(s);
+      const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      let token = localStorage.getItem(SCHLUESSEL) || "";
+      let personen = [];
+      let dialogTimer = null;
+
+      async function anfrage(pfad, optionen) {
+        const o = optionen || {};
+        const r = await fetch(pfad, {
+          method: o.method || "GET",
+          headers: Object.assign({ "Content-Type": "application/json" }, token ? { Authorization: token } : {}),
+          body: o.body ? JSON.stringify(o.body) : undefined,
+        });
+        let daten = {};
+        try { daten = await r.json(); } catch (e) {}
+        if (r.status === 401) { abmelden(); throw new Error("Bitte neu anmelden."); }
+        if (!r.ok) { const f = new Error(daten.message || "Fehler " + r.status); f.code = daten.code; throw f; }
+        return daten;
+      }
+
+      function abmelden() {
+        token = "";
+        localStorage.removeItem(SCHLUESSEL);
+        $("#terminal").hidden = true;
+        $("#anmelden").hidden = false;
+      }
+
+      $("#anmeldeform").onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = ev.target;
+        $("#anmeldefehler").textContent = "";
+        try {
+          const r = await anfrage("/api/collections/users/auth-with-password", { method: "POST", body: { identity: f.email.value.trim(), password: f.passwort.value } });
+          if (r.record.rolle !== "terminal" && r.record.rolle !== "admin") throw new Error("Bitte den Tablet-Zugang verwenden, nicht einen persönlichen Zugang.");
+          token = r.token;
+          localStorage.setItem(SCHLUESSEL, token);
+          f.reset();
+          starten();
+        } catch (e) {
+          $("#anmeldefehler").textContent = e.message === "Failed to authenticate." ? "E-Mail oder Passwort falsch." : e.message;
+        }
+      };
+      $("#abmelden").onclick = () => { if (confirm("Tablet wirklich abmelden?")) abmelden(); };
+
+      function uhr() {
+        const jetzt = new Date();
+        $("#zeit").textContent = jetzt.toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+        $("#datum").textContent = jetzt.toLocaleDateString("de-DE", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
+      }
+
+      const STATUS = {
+        da: (p) => "da seit " + p.seit,
+        pause: (p) => "Pause seit " + p.seit,
+        gegangen: (p) => "gegangen " + p.seit,
+        aus: () => "nicht da",
+      };
+
+      async function laden() {
+        try {
+          const d = await anfrage("/api/zeit/terminal/anwesenheit");
+          personen = d.personen;
+          $("#praxisname").textContent = d.praxisname || "Zeiterfassung";
+          const logo = $("#logo");
+          if (d.logo) { if (logo.getAttribute("src") !== d.logo) logo.src = d.logo; logo.hidden = false; } else logo.hidden = true;
+          $("#raster").innerHTML = personen
+            .map((p) => `<button class="person ${esc(p.status)}" data-id="${esc(p.id)}"><div class="n">${esc(p.name)}</div><div class="s"><span class="punkt"></span>${esc((STATUS[p.status] || STATUS.aus)(p))}</div></button>`)
+            .join("");
+          document.querySelectorAll(".person").forEach((b) => (b.onclick = () => pinDialog(personen.find((p) => p.id === b.dataset.id))));
+        } catch (e) {
+          if (token) $("#raster").innerHTML = `<p class="hinweis">Server nicht erreichbar (${esc(e.message)}). Neuer Versuch läuft …</p>`;
+        }
+      }
+
+      function schliessen() {
+        clearTimeout(dialogTimer);
+        $("#huelle").hidden = true;
+        $("#huelle").innerHTML = "";
+      }
+      // Dialog schließt sich nach 30 s ohne Eingabe (falls jemand weggeht)
+      function wachhalten() {
+        clearTimeout(dialogTimer);
+        dialogTimer = setTimeout(schliessen, 30000);
+      }
+
+      function pinDialog(p) {
+        if (!p) return;
+        if (!p.pin) {
+          zeigen(`<div class="karte"><h2>${esc(p.name)}</h2><div class="unter">Für dich ist noch keine PIN eingerichtet.<br />Bitte beim Admin melden oder in der App unter „Profil“ eine PIN festlegen.</div><div class="aktionen"><button class="zweit" data-a="zu">OK</button></div></div>`);
+          $("[data-a=zu]").onclick = schliessen;
+          return;
+        }
+        let pin = "";
+        zeigen(`<div class="karte">
+          <h2>${esc(p.name)}</h2>
+          <div class="unter">${esc((STATUS[p.status] || STATUS.aus)(p))} · PIN eingeben</div>
+          <div class="pinanzeige" id="pinanzeige"></div>
+          <div class="tasten">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-z="${n}">${n}</button>`).join("")}<button data-a="zu" style="font-size:18px">Abbrechen</button><button data-z="0">0</button><button data-a="loeschen" style="font-size:22px">⌫</button></div>
+          <div class="aktionen" id="aktionen"></div>
+          <div class="fehler" id="fehler"></div>
+        </div>`);
+        const anzeige = () => {
+          const n = Math.max(4, pin.length);
+          $("#pinanzeige").innerHTML = Array.from({ length: n }, (_, i) => `<span class="${i < pin.length ? "voll" : ""}"></span>`).join("");
+        };
+        const knoepfe = [];
+        if (p.status === "da") knoepfe.push(["auto", "Gehen", ""], ["pause_start", "Pause beginnen", "orange"]);
+        else if (p.status === "pause") knoepfe.push(["pause_ende", "Pause beenden", "gruen"], ["auto", "Gehen", "zweit"]);
+        else knoepfe.push(["auto", "Kommen", "gruen"]);
+        $("#aktionen").innerHTML = knoepfe.map((k) => `<button class="${k[2]}" data-aktion="${k[0]}">${k[1]}</button>`).join("");
+        anzeige();
+        document.querySelectorAll("[data-z]").forEach((b) => (b.onclick = () => { wachhalten(); if (pin.length < 6) pin += b.dataset.z; $("#fehler").textContent = ""; anzeige(); }));
+        $("[data-a=loeschen]").onclick = () => { wachhalten(); pin = pin.slice(0, -1); anzeige(); };
+        $("[data-a=zu]").onclick = schliessen;
+        document.querySelectorAll("[data-aktion]").forEach((b) => (b.onclick = async () => {
+          wachhalten();
+          if (pin.length < 4) { $("#fehler").textContent = "Bitte zuerst die PIN eingeben."; return; }
+          document.querySelectorAll("[data-aktion]").forEach((x) => (x.disabled = true));
+          try {
+            const r = await anfrage("/api/zeit/terminal/stempeln", { method: "POST", body: { mitarbeiter: p.id, pin: pin, aktion: b.dataset.aktion } });
+            zeigen(`<div class="karte ok"><div class="haken">✓</div><div class="gross">${esc(r.text)}</div><div class="unter">${esc(r.name)} · ${esc(r.uhrzeit)} Uhr</div></div>`);
+            clearTimeout(dialogTimer);
+            dialogTimer = setTimeout(schliessen, 2500);
+            laden();
+          } catch (e) {
+            pin = "";
+            anzeige();
+            $("#fehler").textContent = e.message;
+            document.querySelectorAll("[data-aktion]").forEach((x) => (x.disabled = false));
+          }
+        }));
+      }
+
+      function zeigen(html) {
+        $("#huelle").innerHTML = html;
+        $("#huelle").hidden = false;
+        wachhalten();
+      }
+      $("#huelle").addEventListener("click", (ev) => { if (ev.target.id === "huelle") schliessen(); });
+
+      // Token regelmäßig erneuern, damit das Tablet angemeldet bleibt
+      async function tokenErneuern() {
+        try {
+          const r = await anfrage("/api/collections/users/auth-refresh", { method: "POST" });
+          token = r.token;
+          localStorage.setItem(SCHLUESSEL, token);
+        } catch (e) {}
+      }
+
+      let gestartet = false;
+      function starten() {
+        $("#anmelden").hidden = true;
+        $("#terminal").hidden = false;
+        uhr();
+        laden();
+        tokenErneuern();
+        if (gestartet) return;
+        gestartet = true;
+        setInterval(uhr, 1000);
+        setInterval(() => { if (token && $("#huelle").hidden) laden(); }, 30000);
+        setInterval(() => { if (token) tokenErneuern(); }, 12 * 3600 * 1000);
+      }
+
+      if (token) starten();
+      else abmelden();
+    </script>
+  </body>
+</html>

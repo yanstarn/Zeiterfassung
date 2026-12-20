@@ -305,10 +305,13 @@ function formWerte(form) {
 // ===========================================================================
 
 let mitarbeiterCache = null;
-async function mitarbeiterListe(neu) {
+// Ohne mitTablet: nur echte Mitarbeiter (der Zugang des Empfangs-Tablets wird ausgeblendet)
+async function mitarbeiterListe(neu, mitTablet) {
   if (!mitarbeiterCache || neu) mitarbeiterCache = await api.liste("users", { sort: "name" });
-  return mitarbeiterCache;
+  return mitTablet ? mitarbeiterCache : mitarbeiterCache.filter((m) => m.rolle !== "terminal");
 }
+
+const ROLLEN = { mitarbeiter: "Mitarbeiter", admin: "Admin", terminal: "Empfangs-Tablet" };
 
 function maOptionen(liste, gewaehlt, mitLeer) {
   return (
@@ -914,7 +917,7 @@ async function abwesenheitDialog(a) {
 // ===========================================================================
 
 async function mitarbeiter(main, [maId]) {
-  const liste = await mitarbeiterListe(true);
+  const liste = await mitarbeiterListe(true, true);
   if (maId) return mitarbeiterDetail(main, maId);
   main.innerHTML = `
     <div class="zeile zwischen"><h1>Mitarbeiter</h1><button class="primaer" id="neu">Mitarbeiter anlegen</button></div>
@@ -923,12 +926,13 @@ async function mitarbeiter(main, [maId]) {
       ${liste
         .map(
           (m) => `<tr class="klickbar" data-id="${m.id}"><td><strong>${esc(m.name)}</strong></td><td>${esc(m.email)}</td><td>${esc(m.personalnummer)}</td>
-          <td>${m.rolle === "admin" ? "Admin" : "Mitarbeiter"}</td><td>${datumDE(m.eintritt)}</td><td>${m.geraet_id ? "gebunden" : `<span class="leise">noch nicht</span>`}</td>
+          <td>${ROLLEN[m.rolle] || "Mitarbeiter"}</td><td>${datumDE(m.eintritt)}</td><td>${m.geraet_id ? "gebunden" : `<span class="leise">noch nicht</span>`}</td>
           <td>${m.aktiv ? `<span class="pille genehmigt">aktiv</span>` : `<span class="pille">inaktiv</span>`}</td></tr>`
         )
         .join("")}
     </table></div>
-    <p class="leise">Mitarbeiter werden nie gelöscht (Aufbewahrungspflicht), sondern deaktiviert.</p>`;
+    <p class="leise">Mitarbeiter werden nie gelöscht (Aufbewahrungspflicht), sondern deaktiviert.</p>
+    <p class="leise">Empfangs-Tablet: einen Zugang mit der Rolle „Empfangs-Tablet“ anlegen und auf dem Tablet <a href="/terminal.html" target="_blank">/terminal.html</a> öffnen. Dort stempeln Mitarbeiter mit ihrer PIN.</p>`;
   $("#neu").onclick = () => mitarbeiterDialog({ aktiv: true, rolle: "mitarbeiter" });
   $$("tr[data-id]").forEach((tr) => (tr.onclick = () => (location.hash = `#/mitarbeiter/${tr.dataset.id}`)));
 }
@@ -942,7 +946,7 @@ function mitarbeiterDialog(m) {
         <label class="feld">Name<input name="name" value="${esc(m.name)}" required /></label>
         <label class="feld">E-Mail (Anmeldename)<input name="email" type="email" value="${esc(m.email)}" required /></label>
         <label class="feld">Personalnummer<input name="personalnummer" value="${esc(m.personalnummer)}" /></label>
-        <label class="feld">Rolle<select name="rolle"><option value="mitarbeiter">Mitarbeiter</option><option value="admin" ${m.rolle === "admin" ? "selected" : ""}>Admin</option></select></label>
+        <label class="feld">Rolle<select name="rolle">${Object.entries(ROLLEN).map(([k, t]) => `<option value="${k}" ${m.rolle === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="feld">Eintritt<input type="date" name="eintritt" value="${esc((m.eintritt || "").substring(0, 10))}" /></label>
         <label class="feld">Austritt<input type="date" name="austritt" value="${esc((m.austritt || "").substring(0, 10))}" /></label>
       </div>
@@ -973,12 +977,13 @@ function mitarbeiterDialog(m) {
 
 async function mitarbeiterDetail(main, id) {
   const jahr = new Date().getFullYear();
-  const [m, modelle, urlaub, urlaubNaechstes, korr] = await Promise.all([
+  const [m, modelle, urlaub, urlaubNaechstes, korr, pin] = await Promise.all([
     api.get(`/api/collections/users/records/${id}`),
     api.liste("arbeitszeitmodelle", { filter: `mitarbeiter = "${id}"`, sort: "-gueltig_ab" }),
     api.get(`/api/zeit/urlaub?mitarbeiter=${id}&jahr=${jahr}`),
     api.get(`/api/zeit/urlaub?mitarbeiter=${id}&jahr=${jahr + 1}`),
     api.liste("urlaubskorrekturen", { filter: `mitarbeiter = "${id}"`, sort: "-jahr" }),
+    api.get(`/api/zeit/pin?mitarbeiter=${id}`),
   ]);
   const tageStr = (x) => String(x).replace(".", ",");
   main.innerHTML = `
@@ -987,8 +992,9 @@ async function mitarbeiterDetail(main, id) {
     <div class="kennzahlen">
       <div class="karte"><div class="leise">E-Mail</div><div>${esc(m.email)}</div></div>
       <div class="karte"><div class="leise">Eintritt / Austritt</div><div>${datumDE(m.eintritt) || "–"} / ${datumDE(m.austritt) || "–"}</div></div>
-      <div class="karte"><div class="leise">Rolle</div><div>${m.rolle === "admin" ? "Admin" : "Mitarbeiter"} · ${m.aktiv ? "aktiv" : "inaktiv"}</div></div>
+      <div class="karte"><div class="leise">Rolle</div><div>${ROLLEN[m.rolle] || "Mitarbeiter"} · ${m.aktiv ? "aktiv" : "inaktiv"}</div></div>
       <div class="karte"><div class="leise">Handy</div><div>${m.geraet_id ? `gebunden <button class="klein" id="geraet-reset">zurücksetzen</button>` : "noch nicht gebunden"}</div></div>
+      ${m.rolle === "terminal" ? "" : `<div class="karte"><div class="leise">PIN fürs Empfangs-Tablet</div><div>${pin.pin ? "eingerichtet" : "keine"} <button class="klein" id="pin-setzen">${pin.pin ? "ändern" : "festlegen"}</button></div></div>`}
     </div>
 
     <div class="zeile zwischen"><h2>Arbeitszeitmodelle</h2><button id="modell-neu">Neues Modell</button></div>
@@ -1027,6 +1033,19 @@ async function mitarbeiterDetail(main, id) {
     }`;
 
   $("#bearbeiten").onclick = () => mitarbeiterDialog(m);
+  const ps = $("#pin-setzen");
+  if (ps)
+    ps.onclick = () =>
+      dialog({
+        titel: "PIN fürs Empfangs-Tablet",
+        inhalt: `<label class="feld">Neue PIN (4 bis 6 Ziffern, leer = PIN löschen)<input name="pin" inputmode="numeric" autocomplete="off" pattern="\\d{4,6}" /></label>
+          <p class="leise">Die PIN wird nur verschlüsselt gespeichert. Mitarbeiter können sie auch selbst in der App unter „Profil“ ändern.</p>`,
+        onSpeichern: async (form) => {
+          await api.post("/api/zeit/pin", { mitarbeiter: id, pin: formWerte(form).pin });
+          melde("PIN gespeichert.");
+          router();
+        },
+      });
   $("#modell-neu").onclick = () => modellDialog(id, modelle[0] ? { ...modelle[0], id: undefined, gueltig_ab: "" } : {});
   $$("[data-modell]").forEach((b) => (b.onclick = () => modellDialog(id, modelle.find((x) => x.id === b.dataset.modell))));
   const r = $("#geraet-reset");
