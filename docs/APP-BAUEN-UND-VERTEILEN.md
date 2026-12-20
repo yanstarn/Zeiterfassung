@@ -48,6 +48,7 @@ Hinweis: NFC-Lesen geht ab iPhone 7, das Hintergrund-Lesen für die Kurzbefehl-A
 ## Was die App braucht
 
 - Die **Server-Adresse** (IP des Mac mini) gibt jeder beim ersten Start ein.
+- **Mitteilungen** für die Erinnerung „Noch eingestempelt?“. Die App fragt beim ersten Einstempeln danach. Die Erinnerung wird auf dem Handy selbst geplant, es ist kein Push-Dienst (Firebase/Apple) nötig.
 - Die App spricht im Praxis-WLAN unverschlüsselt per HTTP mit dem Server. Das WLAN selbst ist per WPA2/WPA3 verschlüsselt. Wer zusätzlich HTTPS möchte, kann z.B. mit Tailscale (`tailscale serve`) ein Zertifikat bekommen und dann die `https://…ts.net`-Adresse eintragen.
 
 ## Für Entwickler

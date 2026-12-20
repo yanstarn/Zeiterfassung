@@ -61,6 +61,9 @@ Im Browser (an jedem PC im Praxis-Netz) die Admin-Adresse öffnen und mit dem Pr
    - **Praxis-Netz**: der IP-Bereich aus Schritt 1, z.B. `192.168.178.0/24`.
    - **Praxislogo** hochladen (quadratisch, PNG oder JPG). Es erscheint in der App als großer runder Stempel-Knopf. Ohne Logo zeigt die App eine Uhr als Platzhalter.
    - Freie Tage wie Heiligabend und Silvester prüfen (sind als ganze freie Tage voreingestellt, „0,5“ für halbe Tage).
+   - **Mindestbesetzung** je Wochentag eintragen (optional).
+   - **Offline-Stempeln** (Hausbesuche) und **Erinnerung „Noch eingestempelt?“** sind voreingestellt (7 Tage bzw. 60 Minuten).
+   - **Lohnbüro (DATEV LODAS)**: Berater-/Mandantennummer und Lohnarten vom Lohnbüro eintragen, falls ihr die DATEV-Datei nutzt. Dafür braucht jeder Mitarbeiter eine Personalnummer.
 2. **Mitarbeiter** → „Mitarbeiter anlegen“: Name, E-Mail, Start-Passwort, Eintrittsdatum.
    Danach in der Mitarbeiter-Ansicht:
    - **Neues Modell**: Soll-Stunden je Wochentag und Urlaubstage pro Jahr.
@@ -93,13 +96,26 @@ Beim ersten Stempeln wird das Handy an den Mitarbeiter gebunden. Neues Handy? In
 
 **iPhone:** In der App „NFC-Tag scannen“ tippen und das iPhone an den Tag halten. Schneller geht es mit einer Kurzbefehl-Automation, die Anleitung steht in der App unter „Profil“. Danach reicht entsperren und dranhalten.
 
-Wer kein Handy nutzen möchte, kann in der App auf einem Praxis-Tablet am Empfang angemeldet werden, oder der Admin trägt die Zeiten nach.
+**Hausbesuche ohne Netz:** Einfach wie gewohnt in der App stempeln. Ohne Verbindung speichert die App die Buchung mit der Uhrzeit des Handys und schickt sie, sobald das Handy wieder den Server erreicht (App öffnen, z.B. zurück in der Praxis). Im Admin sind solche Buchungen als „offline erfasst“ markiert, die Übersicht listet sie mit Übertragungszeit.
+
+Beim ersten Einstempeln fragt das Handy, ob die App **Mitteilungen** senden darf. Bitte erlauben, sonst kommt die Erinnerung „Noch eingestempelt?“ nicht an.
+
+## 5a. Empfangs-Tablet (optional)
+
+Für alle, die kein Handy nutzen oder es vergessen haben, und als Anzeige „Wer ist da?“ am Empfang.
+
+1. Admin → **Mitarbeiter** → „Mitarbeiter anlegen“: Name z.B. „Empfang“, eigene E-Mail (z.B. `empfang@praxis.local`), Passwort, Rolle **Empfangs-Tablet**.
+2. Am Tablet (iPad oder Android, beliebiger Browser) die Adresse `http://192.168.178.10:8090/terminal.html` öffnen (deine IP aus Schritt 1) und mit diesem Zugang anmelden. Tipp: „Zum Home-Bildschirm hinzufügen“, dann startet es wie eine App. Das Tablet bleibt angemeldet.
+3. Jeder Mitarbeiter braucht eine **PIN**: Admin → Mitarbeiter → Person → „PIN fürs Empfangs-Tablet“, oder jeder selbst in der App unter „Profil“.
+4. Tablet ans Ladekabel und die automatische Bildschirmsperre ausschalten (iPad: Einstellungen → Anzeige & Helligkeit → Automatische Sperre → Nie; optional „Geführter Zugriff“, damit nur diese Seite offen bleibt).
+
+Der Tablet-Zugang kann nur Anwesenheit sehen und mit PIN stempeln, sonst nichts.
 
 ## 6. Sicherung (Pflicht)
 
 Arbeitszeitnachweise müssen mindestens 2 Jahre aufbewahrt werden, Lohnunterlagen länger. Es gibt drei Sicherungsebenen:
 
-1. **Automatisch jede Nacht um 02:00** legt der Server eine Sicherung in `/Users/Shared/Zeiterfassung/pb_data/backups` an (die letzten 30 werden behalten). Ändern unter Server-Verwaltung `/_/` → Settings → Backups.
+1. **Automatisch jede Nacht** (02:00 Uhr, im Sommer 03:00 Uhr) legt der Server eine Sicherung in `/Users/Shared/Zeiterfassung/pb_data/backups` an (die letzten 30 werden behalten).
 2. **Time Machine** auf einer externen Platte einschalten (Systemeinstellungen → Allgemein → Time Machine). Sie sichert auch `/Users/Shared`.
 3. **Verschlüsselte Kopie außer Haus**, z.B. auf einen USB-Stick:
 
@@ -107,8 +123,24 @@ Arbeitszeitnachweise müssen mindestens 2 Jahre aufbewahrt werden, Lohnunterlage
    /Users/Shared/Zeiterfassung/sicherung.sh "/Volumes/MEIN-STICK/Zeiterfassung"
    ```
 
-   Beim ersten Aufruf wird ein Passwort erzeugt und angezeigt. **Aufschreiben und im Tresor ablegen**, ohne dieses Passwort ist die Sicherung wertlos. Täglich automatisch (wenn der Stick steckt) geht es mit einem Eintrag in der Crontab: `crontab -e` und die Zeile
-   `30 3 * * * /Users/Shared/Zeiterfassung/sicherung.sh "/Volumes/MEIN-STICK/Zeiterfassung"`.
+   Beim ersten Aufruf wird ein Passwort erzeugt und angezeigt. **Aufschreiben und im Tresor ablegen**, ohne dieses Passwort ist die Sicherung wertlos.
+
+   **Täglich automatisch um 02:30** (die Platte muss dann angeschlossen sein):
+
+   ```bash
+   bash /Users/Shared/Zeiterfassung/sicherung-einrichten.sh "/Volumes/MEIN-STICK/Zeiterfassung"
+   ```
+
+   Ist die Platte nicht angeschlossen, bricht die Sicherung ab (sie schreibt dann nicht versehentlich auf die interne Platte) und meldet das.
+
+### Statusmail zur Sicherung
+
+Der Server prüft jeden Morgen, ob beide Sicherungen frisch sind (nicht älter als 26 Stunden), und schickt eine Mail: nur bei Problemen (voreingestellt) oder jeden Tag. Den aktuellen Stand siehst du jederzeit unter Admin → Einstellungen → **Datensicherung**.
+
+1. **Mailversand einrichten** (einmalig): Server-Verwaltung `http://<IP>:8090/_/` mit dem Server-Administrator öffnen → Settings → **Mail settings**: Absenderadresse, „Use SMTP mail server“ an, Server, Port, Benutzer und Passwort deines Mail-Postfachs (z.B. bei GMX: `mail.gmx.net`, Port 587; bei vielen Anbietern ist ein eigenes App-Passwort nötig).
+2. Admin → Einstellungen → Datensicherung: **E-Mail-Adresse** eintragen, speichern, **„Testmail senden“**.
+
+Falls die nächtliche Zweitsicherung mit „Operation not permitted“ scheitert: Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → `/bin/bash` hinzufügen.
 
 **Wiederherstellen:** Server stoppen (`sudo launchctl bootout system /Library/LaunchDaemons/de.praxis.zeiterfassung.plist`), die Datei `pb_data/data.db` durch die Sicherung ersetzen (bei der verschlüsselten Kopie vorher mit dem Befehl oben in `sicherung.sh` entschlüsseln), Server starten (`sudo launchctl bootstrap system /Library/LaunchDaemons/de.praxis.zeiterfassung.plist`). Einmal im Jahr testweise wiederherstellen.
 

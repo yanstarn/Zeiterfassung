@@ -30,6 +30,8 @@ Solange noch nicht alles geklärt ist, arbeitet die App mit diesen Standardwerte
   - Im Admin ist jede Offline-Buchung markiert („offline · übertragen am …“), in der Übersicht steht eine Liste der letzten 14 Tage, in der CSV-Tagesliste eine eigene Spalte.
   - Doppeltes Senden erzeugt keine Doppelbuchung. Lehnt der Server eine Buchung ab (zu alt, Monat abgeschlossen), zeigt die App das an und bietet einen Korrekturantrag an.
   - Weil die Uhrzeit vom Handy kommt, zeigt der Admin zusätzlich, wann übertragen wurde; mehr als einen Tag Verzögerung hebt die Übersicht hervor.
+- **Empfangs-Tablet:** Wer kein Handy nutzt oder es vergessen hat, stempelt am Tablet am Empfang: Namen antippen, PIN (4 bis 6 Ziffern) eingeben. Nach 5 falschen PINs ist die Person 5 Minuten gesperrt. Das Tablet zeigt nur „da“, „Pause“ oder „nicht da“, nie den Grund einer Abwesenheit. Buchungen vom Tablet sind im Admin als „Empfangs-Tablet“ markiert.
+- **Erinnerung „Noch eingestempelt?“:** Die App erinnert auf dem Handy, wenn man **60 Minuten** nach dem erwarteten Feierabend (Beginn + Soll + gesetzliche Pause) noch eingestempelt ist. Das funktioniert auch ohne Internet. *Änderbar: Einstellungen (0 = aus).*
 - Buchungen werden nie gelöscht. Eine Korrektur durch den Admin ist eine neue Buchung mit Pflicht-Grund, die alte bleibt durchgestrichen sichtbar. Jede Änderung steht im Protokoll.
 - Vergessen zu stempeln: Mitarbeiter stellt in der App einen Korrekturantrag, der Admin übernimmt ihn mit einem Klick.
 
@@ -48,6 +50,9 @@ Solange noch nicht alles geklärt ist, arbeitet die App mit diesen Standardwerte
 - Nach 6 Wochen Krankheit am Stück erscheint ein Hinweis (Ende der Entgeltfortzahlung).
 - Wird jemand im Urlaub krank (mit AU): Admin kürzt den Urlaub und trägt Krankheit ein.
 - Betriebsferien: Admin → Abwesenheiten → „Alle“ als Mitarbeiter wählen.
+- **Vertretung:** Beim Urlaubsantrag kann eine Kollegin oder ein Kollege als Vertretung gewählt werden; der Admin sieht sie beim Antrag und im Kalender.
+- **Mindestbesetzung:** Pro Wochentag einstellbar (voreingestellt 0 = keine Prüfung). Würde ein Urlaubsantrag die Besetzung unter das Minimum drücken, steht das beim Antrag („unterbesetzt an 2 Tagen“). Der Kalender zeigt je Tag, wie viele eingeplant sind, und färbt zu dünne Tage rot; die Übersicht warnt für die nächsten 4 Wochen. Eingeplant ist, wer laut Arbeitszeitmodell an dem Tag Soll hat und nicht ganztägig abwesend ist. An Feiertagen und Tagen, an denen niemand Soll hat, gilt keine Mindestbesetzung.
+- Wird ein Antrag genehmigt oder abgelehnt, zeigt die App das beim nächsten Öffnen als Mitteilung. Im Admin steht die Zahl offener Anträge im Menü und im Browser-Tab und aktualisiert sich alle 2 Minuten.
 
 ## Urlaub
 
@@ -67,7 +72,8 @@ Solange noch nicht alles geklärt ist, arbeitet die App mit diesen Standardwerte
 - Admin → Berichte: Monatsübersicht aller Mitarbeiter (Soll, Ist, Saldo, Konto gesamt, Urlaubs- und Krankheitstage).
 - **CSV fürs Lohnbüro**: eine Zeile pro Mitarbeiter, Dezimalstunden mit Komma, Semikolon getrennt, öffnet direkt in Excel.
 - **CSV Tagesliste**: alle Tage aller Mitarbeiter.
-- **Stundenzettel zum Unterschreiben**: Admin → Zeiten → „Stundenzettel drucken“ (im Druckdialog „Als PDF sichern“ wählen).
+- **Stundenzettel zum Unterschreiben**: Admin → Zeiten → „Stundenzettel drucken“ für eine Person, oder Admin → Berichte → **„Alle Stundenzettel drucken / PDF“** für alle (eine Seite pro Person; im Druckdialog „Als PDF sichern“ wählen).
+- **DATEV LODAS**: Admin → Berichte → „DATEV LODAS“ erzeugt eine Importdatei (ASCII, Bewegungsdaten) fürs Lohnbüro. Übergeben werden je Mitarbeiter die Werte, für die unter Einstellungen eine Lohnart eingetragen ist: Arbeitsstunden, Überstunden des Monats, Urlaubs-, Krankheits- und Kind-krank-Tage. Bearbeitungsschlüssel 1 = Stunden, 10 = Tage. Berater- und Mandantennummer, Lohnarten und Personalnummern müssen gepflegt sein. **Bitte einmal mit dem Lohnbüro abstimmen**, welche Lohnarten sie erwarten, und die erste Datei gemeinsam testen.
 - **Monat abschließen** friert die Werte ein und sperrt Änderungen in diesem Monat. Entsperren ist möglich und wird protokolliert.
 
 ## Offene Fragen an die Praxis
@@ -76,6 +82,7 @@ Diese Punkte bestimmen, ob die Standardwerte passen:
 
 1. Arbeitszeitmodelle und Urlaubstage aller Mitarbeiter.
 2. Überstunden: Obergrenze, Auszahlung oder nur Freizeitausgleich?
-3. Welches Format braucht das Lohnbüro (reicht die CSV, oder DATEV-Format)?
-4. Haben alle ein Smartphone und wollen es nutzen? Sonst Praxis-Tablet am Empfang.
+3. Welches Format braucht das Lohnbüro (CSV oder DATEV LODAS, und welche Lohnarten)?
+4. Haben alle ein Smartphone und wollen es nutzen? Sonst stempeln sie am Empfangs-Tablet mit PIN.
 5. Sind Heiligabend und Silvester ganz, halb oder gar nicht frei?
+6. Wie viele Personen müssen je Wochentag mindestens da sein (Mindestbesetzung)?
