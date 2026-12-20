@@ -21,7 +21,9 @@ Solange noch nicht alles geklärt ist, arbeitet die App mit diesen Standardwerte
 
 ## Stempeln
 
-- In der App ist das **Praxislogo der Stempel-Knopf**: antippen = Kommen bzw. Gehen. Der Ring um das Logo zeigt den Status (grün eingestempelt, orange Pause, grau nicht da). *Logo änderbar: Einstellungen → Praxislogo.*
+- In der App ist das **Praxislogo der Stempel-Knopf**. Nicht eingestempelt: antippen = Kommen. Während der Arbeit (auch per NFC-Tag oder Kurzbefehl) fragt die App mit zwei großen Knöpfen **„Pause“ oder „Feierabend“**, damit niemand versehentlich ausstempelt; in der Pause „Pause beenden“ oder „Feierabend“. Der Ring um das Logo zeigt den Status (grün eingestempelt, orange Pause, grau nicht da). *Logo änderbar: Einstellungen → Praxislogo.*
+- **Rückfrage bei frühem Feierabend:** Fehlt noch mehr als eine Stunde zum Soll des Tages, fragt die App bzw. das Empfangs-Tablet „Wirklich Feierabend?“ und schlägt „Pause“ vor.
+- **Aus Versehen ausgestempelt?** Wer am selben Tag wieder einstempelt, dem wird die Zeit dazwischen automatisch als Pause gewertet: Sie zählt nicht als Arbeitszeit, aber für die gesetzliche Pause. Es entsteht also kein Nachteil.
 - Die Uhrzeit kommt immer vom Server, nicht vom Handy.
 - Am NFC-Tag erkennt die App selbst, ob Kommen oder Gehen. Ein zweites Antippen innerhalb einer Minute wird ignoriert.
 - Ohne Tag (Knopf in der App) außerhalb des Praxis-WLANs nur mit Kommentar; der Admin sieht diese Buchungen markiert. *Abschaltbar: Einstellungen.*

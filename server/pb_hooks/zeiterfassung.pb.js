@@ -720,7 +720,14 @@ routerAdd(
         const b = z.wirksameBuchungen(alleB).filter((x) => z.ortszeit(x.ms).datum === heute);
         const status = z.statusNach(b);
         const letzte = b.length ? b[b.length - 1] : null;
+        // Feierabend mehr als 1 Stunde vor dem Soll? Dann fragt das Tablet nach (ohne Stunden anzuzeigen)
+        let frueh = false;
+        if (status !== "aus") {
+          const t = z.berechneZeitraum(heute, heute, d.mitarbeiterDaten(rec.id, jetzt)).tage[0];
+          frueh = t.soll > 0 && t.ist + 60 < t.soll;
+        }
         personen.push({
+          frueh: frueh,
           id: rec.id,
           name: rec.getString("name") || rec.getString("email"),
           status: status === "aus" && b.length ? "gegangen" : status,
@@ -740,7 +747,7 @@ routerAdd(
 
 /**
  * POST /api/zeit/terminal/stempeln
- * Body: { mitarbeiter, pin, aktion: "auto"|"pause_start"|"pause_ende" }
+ * Body: { mitarbeiter, pin, aktion: "auto"|"gehen"|"pause_start"|"pause_ende" }
  * Nach 5 falschen PINs ist die Person 5 Minuten gesperrt.
  */
 routerAdd(
@@ -782,7 +789,7 @@ routerAdd(
     const status = z.statusNach(tagB);
     const letzte = tagB.length ? tagB[tagB.length - 1] : null;
     const wunsch = String(body.aktion || "auto");
-    if (["auto", "pause_start", "pause_ende"].indexOf(wunsch) < 0) throw new BadRequestError("Unbekannte Aktion.");
+    if (["auto", "gehen", "pause_start", "pause_ende"].indexOf(wunsch) < 0) throw new BadRequestError("Unbekannte Aktion.");
     if (wunsch === "auto" && letzte && jetzt - letzte.ms < 60000) {
       return e.json(409, { code: "zu_schnell", message: "Du hast gerade erst gestempelt (" + z.uhrzeit(z.ortszeit(letzte.ms).minute) + " Uhr)." });
     }

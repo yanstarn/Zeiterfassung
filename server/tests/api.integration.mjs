@@ -287,6 +287,7 @@ assert.equal(ts.typ, "kommen");
 const anw = ok(await api("GET", "/api/zeit/terminal/anwesenheit", term), "anwesenheit");
 const tomAnw = anw.personen.find((p) => p.id === tom.id);
 assert.equal(tomAnw.status, "da");
+assert.equal(tomAnw.frueh, false, "ohne Soll keine Rückfrage beim Feierabend");
 assert.ok(!anw.personen.some((p) => p.name === "Empfang"), "Tablet ist kein Mitarbeiter");
 assert.ok(!JSON.stringify(anw).includes("urlaub"), "keine Abwesenheitsgründe am Tablet");
 const tomB = ok(await api("GET", `/api/collections/buchungen/records?filter=${encodeURIComponent(`mitarbeiter="${tom.id}"`)}`, admin), "tom buchungen");

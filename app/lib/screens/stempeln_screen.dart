@@ -130,12 +130,48 @@ class StempelnScreenState extends State<StempelnScreen> {
   }
 
   /// Wird vom NFC-Link (Android-Tag, iPhone-Kurzbefehl) aufgerufen.
-  Future<void> mitTagStempeln(String code) => _stempeln(tag: code);
+  Future<void> mitTagStempeln(String code) => _waehlenUndStempeln(tag: code);
+
+  /// Logo, NFC-Tag oder Kurzbefehl: Kommen sofort; während der Arbeit klar wählen
+  /// zwischen Pause und Feierabend, damit niemand versehentlich ausstempelt.
+  Future<void> _waehlenUndStempeln({String? tag}) async {
+    if (_laeuft) return;
+    final status = _aktuellerStatus;
+    if (status == 'aus') return _stempeln(aktion: 'kommen', tag: tag);
+    final aktion = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => _AuswahlSheet(status: status),
+    );
+    if (aktion == null || !mounted) return;
+    if (aktion == 'gehen') {
+      final heute = _status?['heute'] as Map<String, dynamic>?;
+      final vonHeute = (heute?['datum'] as String?) == isoDatum(DateTime.now());
+      if (vonHeute && fruehFeierabend(heute)) {
+        final ist = (heute!['ist'] as num).toInt();
+        final soll = (heute['soll'] as num).toInt();
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Wirklich Feierabend?'),
+            content: Text('Du hast heute erst ${stunden(ist)} von ${stunden(soll)} Stunden gearbeitet. '
+                'Wenn du nur kurz weg bist, nimm lieber „Pause“.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Zurück')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ja, Feierabend')),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+      }
+    }
+    await _stempeln(aktion: aktion, tag: tag);
+  }
 
   Future<void> _nfcLesen() async {
     final r = await tagLesen();
     if (r.code != null) {
-      await _stempeln(tag: r.code);
+      await _waehlenUndStempeln(tag: r.code);
     } else if (r.fehler != null) {
       _zeigeFehler(r.fehler!);
     }
@@ -367,7 +403,7 @@ class StempelnScreenState extends State<StempelnScreen> {
             status: status,
             laeuft: _laeuft,
             logoUrl: logo.isEmpty ? null : '${api.serverUrl}$logo',
-            onTap: () => _stempeln(aktion: status == 'aus' ? 'kommen' : 'gehen'),
+            onTap: () => _waehlenUndStempeln(),
           ),
         ),
         const SizedBox(height: 18),
@@ -529,6 +565,65 @@ class _KorrekturSheetState extends State<_KorrekturSheet> {
           const SizedBox(height: 16),
           FilledButton(onPressed: _laeuft ? null : _senden, child: const Text('Antrag senden')),
         ],
+      ),
+    );
+  }
+}
+
+/// Feierabend „zu früh“: mehr als eine Stunde vor dem Soll des Tages.
+bool fruehFeierabend(Map<String, dynamic>? heute) {
+  if (heute == null) return false;
+  final soll = (heute['soll'] as num?) ?? 0;
+  final ist = (heute['ist'] as num?) ?? 0;
+  return soll > 0 && ist + 60 < soll;
+}
+
+class _AuswahlSheet extends StatelessWidget {
+  const _AuswahlSheet({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final gross = FilledButton.styleFrom(minimumSize: const Size.fromHeight(64), textStyle: t.textTheme.titleMedium);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(status == 'pause' ? 'Du bist in der Pause' : 'Du bist eingestempelt', style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            if (status == 'da')
+              FilledButton.tonalIcon(
+                key: const Key('wahl_pause'),
+                style: gross,
+                onPressed: () => Navigator.pop(context, 'pause_start'),
+                icon: const Icon(Icons.coffee_outlined),
+                label: const Text('Pause'),
+              ),
+            if (status == 'pause')
+              FilledButton.tonalIcon(
+                key: const Key('wahl_pause_ende'),
+                style: gross,
+                onPressed: () => Navigator.pop(context, 'pause_ende'),
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Pause beenden'),
+              ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const Key('wahl_gehen'),
+              style: gross,
+              onPressed: () => Navigator.pop(context, 'gehen'),
+              icon: const Icon(Icons.logout),
+              label: const Text('Feierabend'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+          ],
+        ),
       ),
     );
   }

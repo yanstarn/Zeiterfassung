@@ -215,8 +215,9 @@
           $("#pinanzeige").innerHTML = Array.from({ length: n }, (_, i) => `<span class="${i < pin.length ? "voll" : ""}"></span>`).join("");
         };
         const knoepfe = [];
-        if (p.status === "da") knoepfe.push(["auto", "Gehen", ""], ["pause_start", "Pause beginnen", "orange"]);
-        else if (p.status === "pause") knoepfe.push(["pause_ende", "Pause beenden", "gruen"], ["auto", "Gehen", "zweit"]);
+        // Pause zuerst und farbig, Feierabend darunter: verhindert versehentliches Ausstempeln
+        if (p.status === "da") knoepfe.push(["pause_start", "Pause", "orange"], ["gehen", "Feierabend", ""]);
+        else if (p.status === "pause") knoepfe.push(["pause_ende", "Pause beenden", "gruen"], ["gehen", "Feierabend", ""]);
         else knoepfe.push(["auto", "Kommen", "gruen"]);
         $("#aktionen").innerHTML = knoepfe.map((k) => `<button class="${k[2]}" data-aktion="${k[0]}">${k[1]}</button>`).join("");
         anzeige();
@@ -226,6 +227,12 @@
         document.querySelectorAll("[data-aktion]").forEach((b) => (b.onclick = async () => {
           wachhalten();
           if (pin.length < 4) { $("#fehler").textContent = "Bitte zuerst die PIN eingeben."; return; }
+          if (b.dataset.aktion === "gehen" && p.frueh && !b.dataset.bestaetigt) {
+            b.dataset.bestaetigt = "1";
+            b.textContent = "Ja, wirklich Feierabend";
+            $("#fehler").textContent = "Du hast dein Soll für heute noch nicht erreicht. Nur kurz weg? Dann „Pause“ wählen.";
+            return;
+          }
           document.querySelectorAll("[data-aktion]").forEach((x) => (x.disabled = true));
           try {
             const r = await anfrage("/api/zeit/terminal/stempeln", { method: "POST", body: { mitarbeiter: p.id, pin: pin, aktion: b.dataset.aktion } });
