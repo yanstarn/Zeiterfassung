@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "de.praxis.zeiterfassung"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications braucht Android-API 37 zum Kompilieren
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
