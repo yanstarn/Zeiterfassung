@@ -1,0 +1,641 @@
+:root {
+  --bg: #f5f6f4;
+  --flaeche: #ffffff;
+  --linie: #e3e5e0;
+  --text: #1d2521;
+  --leise: #66706a;
+  --akzent: #1f6f5c;
+  --akzent-hell: #e3f1ec;
+  --warn: #a2580b;
+  --warn-hell: #fdf1e3;
+  --rot: #b3261e;
+  --rot-hell: #fbe9e7;
+  --blau: #2b5c9e;
+  --blau-hell: #e7eef8;
+  --lila: #6b4aa0;
+  --lila-hell: #efe9f7;
+  --radius: 10px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  color: var(--text);
+}
+
+[hidden] {
+  display: none !important;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+}
+h1 {
+  font-size: 22px;
+  margin: 0 0 16px;
+}
+h2 {
+  font-size: 17px;
+  margin: 24px 0 10px;
+}
+h3 {
+  font-size: 15px;
+  margin: 16px 0 8px;
+}
+a {
+  color: var(--akzent);
+}
+.laden {
+  padding: 40px;
+  color: var(--leise);
+}
+
+/* Layout */
+.layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 100vh;
+}
+nav.seite {
+  background: #18332b;
+  color: #dfe9e4;
+  padding: 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+nav.seite .marke {
+  font-weight: 700;
+  font-size: 16px;
+  padding: 4px 10px 18px;
+  color: #fff;
+}
+nav.seite .marke small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: #9fb8ae;
+  margin-top: 2px;
+}
+nav.seite a {
+  color: inherit;
+  text-decoration: none;
+  padding: 9px 10px;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+}
+nav.seite a:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+nav.seite a.aktiv {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-weight: 600;
+}
+nav.seite .zahl {
+  background: #e0a33a;
+  color: #2a1d05;
+  border-radius: 10px;
+  padding: 0 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+nav.seite .unten {
+  margin-top: auto;
+  font-size: 13px;
+  color: #9fb8ae;
+  padding: 10px;
+}
+nav.seite .unten button {
+  margin-top: 6px;
+}
+main {
+  padding: 28px 32px 60px;
+  max-width: 1400px;
+}
+
+/* Bausteine */
+.karte {
+  background: var(--flaeche);
+  border: 1px solid var(--linie);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+}
+.raster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.zeile {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.zeile.zwischen {
+  justify-content: space-between;
+}
+.leise {
+  color: var(--leise);
+  font-size: 13px;
+}
+.gross {
+  font-size: 24px;
+  font-weight: 700;
+}
+.plus {
+  color: var(--akzent);
+}
+.minus {
+  color: var(--rot);
+}
+.kennzahlen {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.kennzahlen .karte {
+  min-width: 150px;
+}
+
+button,
+.knopf {
+  font: inherit;
+  border: 1px solid var(--linie);
+  background: var(--flaeche);
+  color: var(--text);
+  padding: 7px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+button:hover {
+  border-color: #c5cac3;
+}
+button.primaer {
+  background: var(--akzent);
+  border-color: var(--akzent);
+  color: #fff;
+}
+button.primaer:hover {
+  background: #195c4c;
+}
+button.gefahr {
+  color: var(--rot);
+}
+button.klein {
+  padding: 3px 9px;
+  font-size: 13px;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+input,
+select,
+textarea {
+  font: inherit;
+  padding: 7px 9px;
+  border: 1px solid #cfd4cd;
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+}
+textarea {
+  width: 100%;
+  min-height: 70px;
+}
+label.feld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--leise);
+  margin-bottom: 10px;
+}
+label.feld input,
+label.feld select,
+label.feld textarea {
+  color: var(--text);
+  font-size: 15px;
+}
+label.haken {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.formular-raster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0 14px;
+}
+
+/* Tabellen */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--flaeche);
+}
+.tabelle {
+  border: 1px solid var(--linie);
+  border-radius: var(--radius);
+  overflow: auto;
+}
+th,
+td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--linie);
+  vertical-align: top;
+  font-size: 14px;
+}
+th {
+  background: #fafbf9;
+  font-weight: 600;
+  color: var(--leise);
+  font-size: 13px;
+  white-space: nowrap;
+}
+td.zahl,
+th.zahl {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+tr.wochenende td {
+  background: #fafaf8;
+  color: var(--leise);
+}
+tr.feiertag td {
+  background: var(--blau-hell);
+}
+tr.heute td {
+  box-shadow: inset 3px 0 0 var(--akzent);
+}
+tr:last-child td {
+  border-bottom: 0;
+}
+tr.klickbar {
+  cursor: pointer;
+}
+tr.klickbar:hover td {
+  background: #f3f6f4;
+}
+tr.details td {
+  background: #fbfcfb;
+}
+tfoot td {
+  font-weight: 700;
+  background: #fafbf9;
+}
+
+/* Pillen */
+.pille {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #eef0ec;
+  color: var(--leise);
+  white-space: nowrap;
+}
+.pille.da {
+  background: var(--akzent-hell);
+  color: var(--akzent);
+}
+.pille.pause {
+  background: var(--warn-hell);
+  color: var(--warn);
+}
+.pille.krank,
+.pille.kind_krank {
+  background: var(--rot-hell);
+  color: var(--rot);
+}
+.pille.urlaub {
+  background: var(--blau-hell);
+  color: var(--blau);
+}
+.pille.freizeitausgleich,
+.pille.sonstiges,
+.pille.unbezahlt {
+  background: var(--lila-hell);
+  color: var(--lila);
+}
+.pille.offline {
+  background: #e6f4f8;
+  color: #00708a;
+}
+.pille.rot {
+  background: var(--rot-hell);
+  color: var(--rot);
+  margin-top: 4px;
+}
+.pille.warn {
+  background: var(--warn-hell);
+  color: var(--warn);
+}
+.pille.beantragt {
+  background: var(--warn-hell);
+  color: var(--warn);
+}
+.pille.genehmigt {
+  background: var(--akzent-hell);
+  color: var(--akzent);
+}
+.pille.abgelehnt {
+  background: var(--rot-hell);
+  color: var(--rot);
+}
+
+/* Personen-Kacheln */
+.person {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.person .name {
+  font-weight: 600;
+}
+
+/* Kalender */
+.kalender {
+  overflow: auto;
+  border: 1px solid var(--linie);
+  border-radius: var(--radius);
+  background: #fff;
+}
+.kalender table th,
+.kalender table td {
+  padding: 0;
+  text-align: center;
+  min-width: 28px;
+  height: 30px;
+  font-size: 12px;
+  border-right: 1px solid #f0f1ee;
+}
+.kalender table th.name,
+.kalender table td.name {
+  text-align: left;
+  padding: 0 10px;
+  min-width: 160px;
+  position: sticky;
+  left: 0;
+  background: #fff;
+  z-index: 1;
+  white-space: nowrap;
+}
+.kalender tr.besetzung td {
+  border-top: 2px solid var(--linie);
+  font-weight: 600;
+  color: var(--leise);
+}
+.kalender tr.besetzung td small {
+  font-weight: 400;
+}
+.kalender tr.besetzung td.unter {
+  background: var(--rot-hell);
+  color: var(--rot);
+}
+.kalender td.we {
+  background: #f4f5f2;
+}
+.kalender td.ft {
+  background: #e3ebf6;
+}
+.kalender .zelle {
+  display: block;
+  height: 22px;
+  margin: 3px 2px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.kalender .zelle.urlaub {
+  background: #8fb0dc;
+}
+.kalender .zelle.krank,
+.kalender .zelle.kind_krank {
+  background: #e49a92;
+}
+.kalender .zelle.freizeitausgleich,
+.kalender .zelle.sonstiges,
+.kalender .zelle.unbezahlt {
+  background: #b9a3d9;
+}
+.kalender .zelle.beantragt {
+  opacity: 0.45;
+  outline: 1px dashed #555;
+}
+.kalender .zelle.halb {
+  height: 11px;
+}
+.legende {
+  display: flex;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--leise);
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.legende span::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background: var(--farbe);
+}
+
+/* Dialog */
+.dialog-huelle {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 30, 25, 0.4);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 60px 16px;
+  overflow: auto;
+  z-index: 10;
+}
+.dialog {
+  background: #fff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 560px;
+  padding: 22px 24px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+}
+.dialog.breit {
+  max-width: 900px;
+}
+.dialog h2 {
+  margin-top: 0;
+}
+.dialog .knoepfe {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.fehler {
+  background: var(--rot-hell);
+  color: var(--rot);
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+.hinweisbox.ok {
+  background: var(--akzent-hell);
+  border-color: #bcdccf;
+  color: var(--text);
+}
+.hinweisbox {
+  background: var(--warn-hell);
+  color: #6b3c08;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.meldung {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #18332b;
+  color: #fff;
+  padding: 11px 18px;
+  border-radius: 10px;
+  z-index: 20;
+  font-size: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+.meldung.fehler {
+  background: var(--rot);
+  color: #fff;
+}
+
+/* Anmeldung */
+.anmeldung {
+  max-width: 380px;
+  margin: 12vh auto;
+}
+.anmeldung .karte {
+  padding: 28px;
+}
+.anmeldung input {
+  width: 100%;
+}
+
+code {
+  background: #eef0ec;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 13px;
+  word-break: break-all;
+}
+.leer {
+  color: var(--leise);
+  padding: 14px 0;
+}
+
+/* Stundenzettel (Druck) */
+.nur-druck,
+.druck-alle {
+  display: none;
+}
+@media print {
+  nav.seite,
+  .nicht-drucken,
+  .meldung,
+  .dialog-huelle {
+    display: none !important;
+  }
+  .nur-druck {
+    display: block;
+  }
+  /* Sammeldruck: nur die Stundenzettel, je Person eine Seite */
+  body.alle-drucken main > *:not(.druck-alle) {
+    display: none !important;
+  }
+  body.alle-drucken .druck-alle {
+    display: block;
+  }
+  .zettel {
+    break-after: page;
+  }
+  .zettel:last-child {
+    break-after: auto;
+  }
+  .zettel h2 {
+    margin: 0 0 4px;
+  }
+  .zettel table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .zettel th,
+  .zettel td {
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+  }
+  .zettel .zahl {
+    text-align: right;
+  }
+  .layout {
+    display: block;
+  }
+  main {
+    padding: 0;
+  }
+  body {
+    background: #fff;
+  }
+  .tabelle {
+    border: 0;
+  }
+  th,
+  td {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  tr.details {
+    display: none;
+  }
+  .unterschrift {
+    display: flex;
+    gap: 60px;
+    margin-top: 50px;
+  }
+  .unterschrift div {
+    border-top: 1px solid #000;
+    padding-top: 4px;
+    width: 250px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 800px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  nav.seite {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  nav.seite .unten {
+    margin: 0;
+  }
+  main {
+    padding: 18px 14px;
+  }
+}

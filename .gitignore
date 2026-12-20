@@ -1,0 +1,13 @@
+# PocketBase-Daten (nie einchecken: enthält Personaldaten)
+server/pb_data/
+pb_data/
+*.db
+*.db-shm
+*.db-wal
+server/pocketbase
+server/*.zip
+
+# Allgemein
+.DS_Store
+node_modules/
+*.log
